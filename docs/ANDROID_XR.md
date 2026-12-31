@@ -166,6 +166,10 @@ and looks still need a headset.
 
 ### Not solved yet
 
+- **Minified builds crash on a headset when they open**, and `assembleFullRelease` is one. The interfaces of
+  `com.android.extensions.xr` come with the system, so R8 doesn't know them and removes the methods that implement them,
+  such as `Consumer.accept`. Keep rules don't reach the ones made from lambdas. `assembleFullBenchmark` isn't minified.
+
 - The status pill of a watch party ("Waiting for …") is drawn in the main panel and can't be seen while ExoPlayer plays in Full Space. Its panel works.
 - Pausing doesn't show the description of the title in Full Space, as it does on a phone.
 - Six tests of `XrCinemaSceneTest` that drag something fail when the whole suite runs, as the fake headset doesn't
