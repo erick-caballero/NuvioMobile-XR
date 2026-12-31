@@ -1,6 +1,9 @@
 package com.nuvio.app.features.player
 
 import com.nuvio.app.core.build.AppFeaturePolicy
+import com.nuvio.app.core.xr.XrScreenSizePreset
+import com.nuvio.app.core.xr.XrStereoMode
+import com.nuvio.app.core.xr.XrTheaterEnvironmentMode
 import com.nuvio.app.features.player.skip.AutoSkipSegmentType
 import com.nuvio.app.features.player.skip.NextEpisodeThresholdMode
 import com.nuvio.app.features.streams.StreamAutoPlayMode
@@ -113,6 +116,12 @@ data class PlayerSettingsUiState(
     val libassRenderType: String = "CUES",
     val libassRenderScale: String = "FULL",
     val libassRenderMode: String = "OVERLAY",
+    val xrAutoEnterFullSpaceOnPlayback: Boolean = true,
+    val xrTheaterEnvironmentMode: XrTheaterEnvironmentMode = XrTheaterEnvironmentMode.Dimmed,
+    val xrPassthroughDimOpacity: Float = 0.25f,
+    val xrSpatialAudioEnabled: Boolean = true,
+    val xrDefaultStereoMode: XrStereoMode = XrStereoMode.Auto,
+    val xrScreenSizePreset: XrScreenSizePreset = XrScreenSizePreset.Cinema,
     val iosVideoOutputPreset: IosVideoOutputPreset = IosVideoOutputPreset.NativeEdr,
     val iosToneMappingMode: IosToneMappingMode = IosToneMappingMode.Auto,
     val iosTargetPrimaries: IosTargetPrimaries = IosTargetPrimaries.Auto,
@@ -233,6 +242,12 @@ object PlayerSettingsRepository {
     private var libassRenderType = "OVERLAY_OPEN_GL"
     private var libassRenderScale = "FULL"
     private var libassRenderMode = "OVERLAY"
+    private var xrAutoEnterFullSpaceOnPlayback = true
+    private var xrTheaterEnvironmentMode = XrTheaterEnvironmentMode.Dimmed
+    private var xrPassthroughDimOpacity = 0.25f
+    private var xrSpatialAudioEnabled = true
+    private var xrDefaultStereoMode = XrStereoMode.Auto
+    private var xrScreenSizePreset = XrScreenSizePreset.Cinema
     private var iosVideoOutputPreset = IosVideoOutputPreset.NativeEdr
     private var iosToneMappingMode = IosToneMappingMode.Auto
     private var iosTargetPrimaries = IosTargetPrimaries.Auto
@@ -341,6 +356,12 @@ object PlayerSettingsRepository {
         libassRenderType = "OVERLAY_OPEN_GL"
         libassRenderScale = "FULL"
         libassRenderMode = "OVERLAY"
+        xrAutoEnterFullSpaceOnPlayback = true
+        xrTheaterEnvironmentMode = XrTheaterEnvironmentMode.Dimmed
+        xrPassthroughDimOpacity = 0.25f
+        xrSpatialAudioEnabled = true
+        xrDefaultStereoMode = XrStereoMode.Auto
+        xrScreenSizePreset = XrScreenSizePreset.Cinema
         iosVideoOutputPreset = IosVideoOutputPreset.NativeEdr
         iosToneMappingMode = IosToneMappingMode.Auto
         iosTargetPrimaries = IosTargetPrimaries.Auto
@@ -528,6 +549,15 @@ object PlayerSettingsRepository {
         libassRenderType = PlayerSettingsStorage.loadLibassRenderType() ?: "CUES"
         libassRenderScale = PlayerSettingsStorage.loadLibassRenderScale() ?: "FULL"
         libassRenderMode = PlayerSettingsStorage.loadLibassRenderMode() ?: "OVERLAY"
+        xrAutoEnterFullSpaceOnPlayback = PlayerSettingsStorage.loadXrAutoEnterFullSpaceOnPlayback() ?: true
+        xrTheaterEnvironmentMode = XrTheaterEnvironmentMode.fromStorage(
+            PlayerSettingsStorage.loadXrTheaterEnvironmentMode(),
+        )
+        xrPassthroughDimOpacity = (PlayerSettingsStorage.loadXrPassthroughDimOpacity() ?: 0.25f)
+            .coerceIn(0f, 1f)
+        xrSpatialAudioEnabled = PlayerSettingsStorage.loadXrSpatialAudioEnabled() ?: true
+        xrDefaultStereoMode = XrStereoMode.fromStorage(PlayerSettingsStorage.loadXrDefaultStereoMode())
+        xrScreenSizePreset = XrScreenSizePreset.fromStorage(PlayerSettingsStorage.loadXrScreenSizePreset())
         iosVideoOutputPreset = PlayerSettingsStorage.loadIosVideoOutputPreset()
             ?.let { runCatching { IosVideoOutputPreset.valueOf(it) }.getOrNull() }
             ?: IosVideoOutputPreset.NativeEdr
@@ -1292,6 +1322,55 @@ object PlayerSettingsRepository {
         PlayerSettingsStorage.saveLibassRenderMode(mode)
     }
 
+    fun setXrAutoEnterFullSpaceOnPlayback(enabled: Boolean) {
+        ensureLoaded()
+        if (xrAutoEnterFullSpaceOnPlayback == enabled) return
+        xrAutoEnterFullSpaceOnPlayback = enabled
+        publish()
+        PlayerSettingsStorage.saveXrAutoEnterFullSpaceOnPlayback(enabled)
+    }
+
+    fun setXrTheaterEnvironmentMode(mode: XrTheaterEnvironmentMode) {
+        ensureLoaded()
+        if (xrTheaterEnvironmentMode == mode) return
+        xrTheaterEnvironmentMode = mode
+        publish()
+        PlayerSettingsStorage.saveXrTheaterEnvironmentMode(mode.storageValue)
+    }
+
+    fun setXrPassthroughDimOpacity(opacity: Float) {
+        ensureLoaded()
+        val normalized = opacity.coerceIn(0f, 1f)
+        if (xrPassthroughDimOpacity == normalized) return
+        xrPassthroughDimOpacity = normalized
+        publish()
+        PlayerSettingsStorage.saveXrPassthroughDimOpacity(normalized)
+    }
+
+    fun setXrSpatialAudioEnabled(enabled: Boolean) {
+        ensureLoaded()
+        if (xrSpatialAudioEnabled == enabled) return
+        xrSpatialAudioEnabled = enabled
+        publish()
+        PlayerSettingsStorage.saveXrSpatialAudioEnabled(enabled)
+    }
+
+    fun setXrDefaultStereoMode(mode: XrStereoMode) {
+        ensureLoaded()
+        if (xrDefaultStereoMode == mode) return
+        xrDefaultStereoMode = mode
+        publish()
+        PlayerSettingsStorage.saveXrDefaultStereoMode(mode.storageValue)
+    }
+
+    fun setXrScreenSizePreset(preset: XrScreenSizePreset) {
+        ensureLoaded()
+        if (xrScreenSizePreset == preset) return
+        xrScreenSizePreset = preset
+        publish()
+        PlayerSettingsStorage.saveXrScreenSizePreset(preset.storageValue)
+    }
+
     fun setIosVideoOutputPreset(preset: IosVideoOutputPreset) {
         ensureLoaded()
         iosVideoOutputPreset = preset
@@ -1543,6 +1622,12 @@ object PlayerSettingsRepository {
             libassRenderType = libassRenderType,
             libassRenderScale = libassRenderScale,
             libassRenderMode = libassRenderMode,
+            xrAutoEnterFullSpaceOnPlayback = xrAutoEnterFullSpaceOnPlayback,
+            xrTheaterEnvironmentMode = xrTheaterEnvironmentMode,
+            xrPassthroughDimOpacity = xrPassthroughDimOpacity,
+            xrSpatialAudioEnabled = xrSpatialAudioEnabled,
+            xrDefaultStereoMode = xrDefaultStereoMode,
+            xrScreenSizePreset = xrScreenSizePreset,
             iosVideoOutputPreset = iosVideoOutputPreset,
             iosToneMappingMode = iosToneMappingMode,
             iosTargetPrimaries = iosTargetPrimaries,

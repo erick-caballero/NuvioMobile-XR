@@ -114,6 +114,12 @@ actual object PlayerSettingsStorage {
     private const val libassRenderTypeKey = "libass_render_type"
     private const val libassRenderScaleKey = "libass_render_scale"
     private const val libassRenderModeKey = "libass_render_mode"
+    private const val xrAutoEnterFullSpaceOnPlaybackKey = "xr_auto_enter_full_space_on_playback"
+    private const val xrTheaterEnvironmentModeKey = "xr_theater_environment_mode"
+    private const val xrPassthroughDimOpacityKey = "xr_passthrough_dim_opacity"
+    private const val xrSpatialAudioEnabledKey = "xr_spatial_audio_enabled"
+    private const val xrDefaultStereoModeKey = "xr_default_stereo_mode"
+    private const val xrScreenSizePresetKey = "xr_screen_size_preset"
     private const val iosVideoOutputPresetKey = "ios_video_output_preset"
     private const val iosToneMappingModeKey = "ios_tone_mapping_mode"
     private const val iosTargetPrimariesKey = "ios_target_primaries"
@@ -1534,6 +1540,87 @@ actual object PlayerSettingsStorage {
         preferences
             ?.edit()
             ?.putString(ProfileScopedKey.of(libassRenderModeKey), mode)
+            ?.apply()
+    }
+
+    actual fun loadXrAutoEnterFullSpaceOnPlayback(): Boolean? =
+        preferences?.let { sharedPreferences ->
+            val key = ProfileScopedKey.of(xrAutoEnterFullSpaceOnPlaybackKey)
+            if (sharedPreferences.contains(key)) {
+                sharedPreferences.getBoolean(key, true)
+            } else {
+                null
+            }
+        }
+
+    actual fun saveXrAutoEnterFullSpaceOnPlayback(enabled: Boolean) {
+        preferences
+            ?.edit()
+            ?.putBoolean(ProfileScopedKey.of(xrAutoEnterFullSpaceOnPlaybackKey), enabled)
+            ?.apply()
+    }
+
+    actual fun loadXrTheaterEnvironmentMode(): String? =
+        preferences?.getString(ProfileScopedKey.of(xrTheaterEnvironmentModeKey), null)
+
+    actual fun saveXrTheaterEnvironmentMode(mode: String) {
+        preferences
+            ?.edit()
+            ?.putString(ProfileScopedKey.of(xrTheaterEnvironmentModeKey), mode)
+            ?.apply()
+    }
+
+    actual fun loadXrPassthroughDimOpacity(): Float? =
+        preferences?.let { sharedPreferences ->
+            val key = ProfileScopedKey.of(xrPassthroughDimOpacityKey)
+            if (sharedPreferences.contains(key)) {
+                sharedPreferences.getFloat(key, 0.25f)
+            } else {
+                null
+            }
+        }
+
+    actual fun saveXrPassthroughDimOpacity(opacity: Float) {
+        preferences
+            ?.edit()
+            ?.putFloat(ProfileScopedKey.of(xrPassthroughDimOpacityKey), opacity)
+            ?.apply()
+    }
+
+    actual fun loadXrSpatialAudioEnabled(): Boolean? =
+        preferences?.let { sharedPreferences ->
+            val key = ProfileScopedKey.of(xrSpatialAudioEnabledKey)
+            if (sharedPreferences.contains(key)) {
+                sharedPreferences.getBoolean(key, true)
+            } else {
+                null
+            }
+        }
+
+    actual fun saveXrSpatialAudioEnabled(enabled: Boolean) {
+        preferences
+            ?.edit()
+            ?.putBoolean(ProfileScopedKey.of(xrSpatialAudioEnabledKey), enabled)
+            ?.apply()
+    }
+
+    actual fun loadXrDefaultStereoMode(): String? =
+        preferences?.getString(ProfileScopedKey.of(xrDefaultStereoModeKey), null)
+
+    actual fun saveXrDefaultStereoMode(mode: String) {
+        preferences
+            ?.edit()
+            ?.putString(ProfileScopedKey.of(xrDefaultStereoModeKey), mode)
+            ?.apply()
+    }
+
+    actual fun loadXrScreenSizePreset(): String? =
+        preferences?.getString(ProfileScopedKey.of(xrScreenSizePresetKey), null)
+
+    actual fun saveXrScreenSizePreset(preset: String) {
+        preferences
+            ?.edit()
+            ?.putString(ProfileScopedKey.of(xrScreenSizePresetKey), preset)
             ?.apply()
     }
 

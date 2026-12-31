@@ -32,6 +32,7 @@ import kotlin.math.roundToInt
 
 @Composable
 actual fun LockPlayerToLandscape() {
+    if (com.nuvio.app.core.xr.LocalXrCapabilities.current.isXrDevice) return
     val activity = LocalContext.current.findActivity() ?: return
     if (!activity.shouldForceLandscapePlayer()) return
 

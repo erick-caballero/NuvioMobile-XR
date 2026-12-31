@@ -110,6 +110,12 @@ actual object PlayerSettingsStorage {
     private const val stillWatchingEpisodeThresholdKey = "still_watching_episode_threshold"
     private const val useLibassKey = "use_libass"
     private const val libassRenderTypeKey = "libass_render_type"
+    private const val xrAutoEnterFullSpaceOnPlaybackKey = "xr_auto_enter_full_space_on_playback"
+    private const val xrTheaterEnvironmentModeKey = "xr_theater_environment_mode"
+    private const val xrPassthroughDimOpacityKey = "xr_passthrough_dim_opacity"
+    private const val xrSpatialAudioEnabledKey = "xr_spatial_audio_enabled"
+    private const val xrDefaultStereoModeKey = "xr_default_stereo_mode"
+    private const val xrScreenSizePresetKey = "xr_screen_size_preset"
     private const val iosVideoOutputPresetKey = "ios_video_output_preset"
     private const val iosToneMappingModeKey = "ios_tone_mapping_mode"
     private const val iosTargetPrimariesKey = "ios_target_primaries"
@@ -1232,6 +1238,51 @@ actual object PlayerSettingsStorage {
     actual fun loadLibassRenderMode(): String? = null
 
     actual fun saveLibassRenderMode(mode: String) {}
+
+    actual fun loadXrAutoEnterFullSpaceOnPlayback(): Boolean? =
+        loadBoolean(xrAutoEnterFullSpaceOnPlaybackKey)
+
+    actual fun saveXrAutoEnterFullSpaceOnPlayback(enabled: Boolean) {
+        saveBoolean(xrAutoEnterFullSpaceOnPlaybackKey, enabled)
+    }
+
+    actual fun loadXrTheaterEnvironmentMode(): String? =
+        NSUserDefaults.standardUserDefaults.stringForKey(ProfileScopedKey.of(xrTheaterEnvironmentModeKey))
+
+    actual fun saveXrTheaterEnvironmentMode(mode: String) {
+        NSUserDefaults.standardUserDefaults.setObject(mode, forKey = ProfileScopedKey.of(xrTheaterEnvironmentModeKey))
+    }
+
+    actual fun loadXrPassthroughDimOpacity(): Float? {
+        val defaults = NSUserDefaults.standardUserDefaults
+        val key = ProfileScopedKey.of(xrPassthroughDimOpacityKey)
+        return if (defaults.objectForKey(key) != null) defaults.floatForKey(key) else null
+    }
+
+    actual fun saveXrPassthroughDimOpacity(opacity: Float) {
+        NSUserDefaults.standardUserDefaults.setFloat(opacity, forKey = ProfileScopedKey.of(xrPassthroughDimOpacityKey))
+    }
+
+    actual fun loadXrSpatialAudioEnabled(): Boolean? =
+        loadBoolean(xrSpatialAudioEnabledKey)
+
+    actual fun saveXrSpatialAudioEnabled(enabled: Boolean) {
+        saveBoolean(xrSpatialAudioEnabledKey, enabled)
+    }
+
+    actual fun loadXrDefaultStereoMode(): String? =
+        NSUserDefaults.standardUserDefaults.stringForKey(ProfileScopedKey.of(xrDefaultStereoModeKey))
+
+    actual fun saveXrDefaultStereoMode(mode: String) {
+        NSUserDefaults.standardUserDefaults.setObject(mode, forKey = ProfileScopedKey.of(xrDefaultStereoModeKey))
+    }
+
+    actual fun loadXrScreenSizePreset(): String? =
+        NSUserDefaults.standardUserDefaults.stringForKey(ProfileScopedKey.of(xrScreenSizePresetKey))
+
+    actual fun saveXrScreenSizePreset(preset: String) {
+        NSUserDefaults.standardUserDefaults.setObject(preset, forKey = ProfileScopedKey.of(xrScreenSizePresetKey))
+    }
 
     actual fun loadIosVideoOutputPreset(): String? =
         NSUserDefaults.standardUserDefaults.stringForKey(ProfileScopedKey.of(iosVideoOutputPresetKey))

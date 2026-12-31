@@ -224,6 +224,18 @@ internal expect object PlayerSettingsStorage {
     fun saveIosSaturation(value: Int)
     fun loadIosGamma(): Int?
     fun saveIosGamma(value: Int)
+    fun loadXrAutoEnterFullSpaceOnPlayback(): Boolean?
+    fun saveXrAutoEnterFullSpaceOnPlayback(enabled: Boolean)
+    fun loadXrTheaterEnvironmentMode(): String?
+    fun saveXrTheaterEnvironmentMode(mode: String)
+    fun loadXrPassthroughDimOpacity(): Float?
+    fun saveXrPassthroughDimOpacity(opacity: Float)
+    fun loadXrSpatialAudioEnabled(): Boolean?
+    fun saveXrSpatialAudioEnabled(enabled: Boolean)
+    fun loadXrDefaultStereoMode(): String?
+    fun saveXrDefaultStereoMode(mode: String)
+    fun loadXrScreenSizePreset(): String?
+    fun saveXrScreenSizePreset(preset: String)
     fun exportToSyncPayload(): JsonObject
     fun replaceFromSyncPayload(payload: JsonObject)
 }

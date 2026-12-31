@@ -9,10 +9,16 @@ import androidx.media3.common.audio.AudioFocusRequestCompat
 import androidx.media3.common.audio.AudioManagerCompat
 import androidx.media3.common.util.UnstableApi
 
-internal val playbackAudioAttributes: AudioAttributes = AudioAttributes.Builder()
-    .setUsage(C.USAGE_MEDIA)
-    .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
-    .build()
+internal fun buildPlaybackAudioAttributes(spatialize: Boolean = true): AudioAttributes =
+    AudioAttributes.Builder()
+        .setUsage(C.USAGE_MEDIA)
+        .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+        .setSpatializationBehavior(
+            if (spatialize) C.SPATIALIZATION_BEHAVIOR_AUTO else C.SPATIALIZATION_BEHAVIOR_NEVER,
+        )
+        .build()
+
+internal val playbackAudioAttributes: AudioAttributes = buildPlaybackAudioAttributes(spatialize = true)
 
 /**
  * Requests audio focus when playback starts so other apps pause. A denied request (e.g. while a
