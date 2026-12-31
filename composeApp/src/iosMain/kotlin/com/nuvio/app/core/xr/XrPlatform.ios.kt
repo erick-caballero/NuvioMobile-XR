@@ -39,8 +39,7 @@ actual fun PlatformSpatialDialog(
 @Composable
 actual fun PlatformOrbiter(
     edge: XrOrbiterEdge,
-    offsetX: Dp,
-    offsetY: Dp,
+    gap: Dp,
     offsetZ: Dp,
     cornerRadius: Dp,
     content: @Composable () -> Unit,

@@ -59,15 +59,13 @@ fun DialogSurface(
     val isXrSpatial = LocalXrCapabilities.current.isSpatialUiEnabled
     val dialogBody: @Composable () -> Unit = {
         Surface(
-            modifier = modifier
-                .fillMaxWidth()
-                .then(
-                    if (isXrSpatial) {
-                        Modifier.widthIn(min = 360.dp, max = 560.dp)
-                    } else {
-                        Modifier.widthIn(max = tokens.components.dialogMaxWidth)
-                    },
-                ),
+            modifier = if (isXrSpatial) {
+                // The limit has to come first. A floating dialog has no window to fill, so filling
+                // the width before limiting it stretches the dialog across the room.
+                modifier.widthIn(min = 360.dp, max = 560.dp).fillMaxWidth()
+            } else {
+                modifier.fillMaxWidth().widthIn(max = tokens.components.dialogMaxWidth)
+            },
             shape = tokens.shapes.dialog,
             color = tokens.colors.surfaceDialog,
             contentColor = tokens.colors.textPrimary,

@@ -33,6 +33,7 @@ import com.nuvio.app.core.ui.NuvioStatusModal
 import com.nuvio.app.core.ui.NuvioSurfaceCard
 import com.nuvio.app.core.ui.NuvioTokens
 import com.nuvio.app.core.ui.nuvio
+import com.nuvio.app.core.xr.fillButtonWidth
 import kotlinx.coroutines.launch
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.action_cancel
@@ -205,7 +206,7 @@ private fun DeleteAccountCard(
         Button(
             onClick = onDeleteClick,
             modifier = Modifier
-                .fillMaxWidth()
+                .fillButtonWidth()
                 .height(NuvioTokens.Space.s48 + NuvioTokens.Space.s4),
             shape = tokens.shapes.button,
             colors = ButtonDefaults.buttonColors(

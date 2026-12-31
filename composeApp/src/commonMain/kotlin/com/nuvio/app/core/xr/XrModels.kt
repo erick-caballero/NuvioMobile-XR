@@ -52,12 +52,6 @@ enum class XrTheaterEnvironmentMode(
     CinemaDark(storageValue = "cinema_dark"),
     ;
 
-    fun next(): XrTheaterEnvironmentMode = when (this) {
-        Passthrough -> Dimmed
-        Dimmed -> CinemaDark
-        CinemaDark -> Passthrough
-    }
-
     companion object {
         fun fromStorage(raw: String?): XrTheaterEnvironmentMode =
             entries.firstOrNull { it.storageValue.equals(raw?.trim(), ignoreCase = true) } ?: Dimmed
@@ -75,13 +69,6 @@ enum class XrScreenSizePreset(
     Cinema(storageValue = "cinema", shortLabel = "L", baseWidthDp = 1600f, maxHeightDp = 920f),
     Imax(storageValue = "imax", shortLabel = "IMAX", baseWidthDp = 1920f, maxHeightDp = 1080f),
     ;
-
-    fun next(): XrScreenSizePreset = when (this) {
-        Compact -> Standard
-        Standard -> Cinema
-        Cinema -> Imax
-        Imax -> Compact
-    }
 
     companion object {
         fun fromStorage(raw: String?): XrScreenSizePreset =
@@ -108,3 +95,4 @@ val LocalXrCapabilities = compositionLocalOf { XrCapabilitiesState() }
 val LocalXrSpaceController = compositionLocalOf<XrSpaceController?> { null }
 val LocalXrCinemaModeActive = compositionLocalOf<MutableState<Boolean>?> { null }
 val LocalXrSidePickerHost = compositionLocalOf<XrSidePickerHost?> { null }
+val LocalXrCinemaDialogHost = compositionLocalOf<XrCinemaDialogHost?> { null }

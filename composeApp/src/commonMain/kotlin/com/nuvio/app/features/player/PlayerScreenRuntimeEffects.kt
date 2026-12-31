@@ -5,6 +5,7 @@ import com.nuvio.app.core.network.NetworkCondition
 import com.nuvio.app.core.network.NetworkStatusRepository
 import com.nuvio.app.core.ui.LocalFold
 import com.nuvio.app.core.ui.NuvioToastController
+import com.nuvio.app.core.xr.LocalXrCapabilities
 import com.nuvio.app.features.party.PartyRepository
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -515,8 +516,10 @@ private fun PlayerScreenRuntime.BindPlayerUiVisibilityEffects() {
         }
     }
 
+    val isXrSpatial = LocalXrCapabilities.current.isSpatialUiEnabled
     LaunchedEffect(
         folded,
+        isXrSpatial,
         controlsVisible,
         controlsActivityTick,
         isScrubbingTimeline,
@@ -535,7 +538,8 @@ private fun PlayerScreenRuntime.BindPlayerUiVisibilityEffects() {
         ) {
             return@LaunchedEffect
         }
-        delay(if (folded) 5000 else 3500)
+        // Finding a control by looking at it and pinching takes longer than tapping a phone.
+        delay(if (isXrSpatial) 6000 else if (folded) 5000 else 3500)
         controlsVisible = false
     }
 

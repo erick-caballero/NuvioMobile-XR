@@ -2740,8 +2740,13 @@
     <string name="xr_switch_to_exoplayer">Switch to ExoPlayer</string>
     <string name="xr_cd_spatial_audio_on">Spatial audio enabled</string>
     <string name="xr_cd_spatial_audio_off">Spatial audio disabled</string>
-    <string name="xr_cd_theater_mode">Cycle theater focus mode</string>
-    <string name="xr_cd_screen_size">Cycle cinema screen size</string>
+    <string name="xr_deck_screen">Screen</string>
+    <string name="xr_deck_more">More</string>
+    <string name="xr_deck_size">Size</string>
+    <string name="xr_deck_room">Room</string>
+    <string name="xr_deck_format">3D format</string>
+    <string name="xr_deck_spatial_audio">Spatial audio</string>
+    <string name="xr_deck_hold_speed_hint">Or pinch and hold the video to play at %1$s</string>
     <string name="xr_cd_3d_settings">Open 3D and XR cinema settings</string>
 </resources>
 

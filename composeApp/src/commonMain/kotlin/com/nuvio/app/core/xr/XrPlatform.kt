@@ -51,6 +51,50 @@ class XrSidePickerState : XrSidePickerHost {
 @Composable
 fun rememberXrSidePickerHost(): XrSidePickerState = remember { XrSidePickerState() }
 
+class XrCinemaDialog(
+    val key: Any,
+    val dismissOnClickOutside: Boolean,
+    val onDismissRequest: () -> Unit,
+    val onBack: () -> Unit = onDismissRequest,
+    val content: @Composable () -> Unit,
+)
+
+/**
+ * Shows dialogs in front of the cinema screen.
+ *
+ * `SpatialDialog` attaches to the app's main panel. The cinema screen replaces that panel, and Android
+ * XR neither draws nor sends input to anything attached to a hidden panel, so dialogs opened during
+ * playback would be invisible. While [isAttached], [PlatformSpatialDialog] hands them over to the
+ * cinema player instead.
+ */
+@Stable
+class XrCinemaDialogHost {
+    private var dialogs by mutableStateOf(emptyList<XrCinemaDialog>())
+
+    var isAttached by mutableStateOf(false)
+
+    val current: XrCinemaDialog?
+        get() = dialogs.lastOrNull()
+
+    fun show(dialog: XrCinemaDialog) {
+        dialogs = dialogs.filterNot { it.key == dialog.key } + dialog
+    }
+
+    fun hide(key: Any) {
+        dialogs = dialogs.filterNot { it.key == key }
+    }
+
+    /** A pinch on the video while a dialog is open. Returns false when there is no dialog. */
+    fun onClickOutside(): Boolean {
+        val dialog = current ?: return false
+        if (dialog.dismissOnClickOutside) dialog.onDismissRequest()
+        return true
+    }
+}
+
+@Composable
+fun rememberXrCinemaDialogHost(): XrCinemaDialogHost = remember { XrCinemaDialogHost() }
+
 @Composable
 expect fun ProvideXrEnvironment(content: @Composable () -> Unit)
 
@@ -63,11 +107,11 @@ expect fun PlatformSpatialDialog(
     content: @Composable () -> Unit,
 )
 
+/** Floats [content] outside [edge] of the main panel, [gap] away from it. */
 @Composable
 expect fun PlatformOrbiter(
     edge: XrOrbiterEdge,
-    offsetX: Dp = 0.dp,
-    offsetY: Dp = 0.dp,
+    gap: Dp = XrCinemaSizing.ORBITER_GAP_DP.dp,
     offsetZ: Dp = 24.dp,
     cornerRadius: Dp = 24.dp,
     content: @Composable () -> Unit,

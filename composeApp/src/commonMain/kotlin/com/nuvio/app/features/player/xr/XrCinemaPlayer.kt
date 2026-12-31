@@ -27,10 +27,13 @@ import com.nuvio.app.core.ui.DialogButtons
 import com.nuvio.app.core.ui.DialogOption
 import com.nuvio.app.core.ui.DialogSurface
 import com.nuvio.app.core.ui.nuvio
+import com.nuvio.app.core.xr.XrCinemaDialogHost
+import com.nuvio.app.core.xr.XrPinchGestureDetector
 import com.nuvio.app.core.xr.XrScreenSizePreset
 import com.nuvio.app.core.xr.XrSidePickerState
 import com.nuvio.app.core.xr.XrStereoMode
 import com.nuvio.app.core.xr.XrTheaterEnvironmentMode
+import com.nuvio.app.features.player.GestureFeedbackState
 import com.nuvio.app.features.player.PlayerChapter
 import com.nuvio.app.features.player.PlayerPlaybackSnapshot
 import com.nuvio.app.features.player.skip.NextEpisodeInfo
@@ -83,6 +86,10 @@ internal data class XrCinemaUiState(
     val showRemainingTime: Boolean,
     val controlsVisible: Boolean,
     val playerControlsLocked: Boolean,
+    val lockedOverlayVisible: Boolean,
+    val gestureFeedback: GestureFeedbackState?,
+    /** The speed a pinch-and-hold plays at, or null when that is turned off. */
+    val holdSpeed: Float?,
     val initialLoadCompleted: Boolean,
     val showOpeningOverlay: Boolean,
     val openingLoadingMessage: String?,
@@ -122,7 +129,6 @@ internal data class XrCinemaUiState(
 )
 
 internal data class XrCinemaActions(
-    val onToggleControls: () -> Unit,
     val onInteraction: () -> Unit,
     val onBack: () -> Unit,
     val onTogglePlayback: () -> Unit,
@@ -137,7 +143,7 @@ internal data class XrCinemaActions(
     val onSourcesClick: () -> Unit,
     val onEpisodesClick: () -> Unit,
     val onChaptersClick: () -> Unit,
-    val onSpeedClick: () -> Unit,
+    val onSelectSpeed: (Float) -> Unit,
     val onStreamInfoClick: () -> Unit,
     val onSubmitIntroClick: () -> Unit,
     val onNextEpisodeClick: () -> Unit,
@@ -154,10 +160,8 @@ internal data class XrCinemaActions(
     val onOpenXrSettings: () -> Unit,
     val onDismissXrSettings: () -> Unit,
     val onSelectStereoMode: (XrStereoMode) -> Unit,
-    val onCycleTheaterMode: () -> Unit,
     val onSelectTheaterMode: (XrTheaterEnvironmentMode) -> Unit,
     val onPassthroughOpacityChange: (Float) -> Unit,
-    val onCycleScreenSize: () -> Unit,
     val onSelectScreenSize: (XrScreenSizePreset) -> Unit,
     val onToggleSpatialAudio: () -> Unit,
     val onRequestHomeSpace: () -> Unit,
@@ -169,7 +173,9 @@ internal expect fun XrCinemaPlayerHost(
     state: XrCinemaUiState,
     actions: XrCinemaActions,
     xrBridge: XrPlaybackBridge,
+    pinchDetector: XrPinchGestureDetector,
     sidePickerState: XrSidePickerState,
+    dialogHost: XrCinemaDialogHost,
 )
 
 @Composable
@@ -391,7 +397,7 @@ private fun XrTheaterEnvironmentMode.cinemaDescRes() = when (this) {
     XrTheaterEnvironmentMode.CinemaDark -> Res.string.xr_theater_mode_dark_desc
 }
 
-private fun XrScreenSizePreset.cinemaLabelRes() = when (this) {
+internal fun XrScreenSizePreset.cinemaLabelRes() = when (this) {
     XrScreenSizePreset.Compact -> Res.string.xr_screen_size_compact
     XrScreenSizePreset.Standard -> Res.string.xr_screen_size_standard
     XrScreenSizePreset.Cinema -> Res.string.xr_screen_size_cinema

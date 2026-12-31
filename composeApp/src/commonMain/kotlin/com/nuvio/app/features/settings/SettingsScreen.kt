@@ -60,6 +60,7 @@ import com.nuvio.app.features.details.MetaScreenSettingsRepository
 import com.nuvio.app.features.details.MetaScreenSettingsUiState
 import com.nuvio.app.core.ui.PosterCardStyleRepository
 import com.nuvio.app.core.ui.PosterCardStyleUiState
+import com.nuvio.app.core.xr.readableSidePadding
 import com.nuvio.app.features.collection.CollectionRepository
 import com.nuvio.app.features.addons.enabledAddons
 import com.nuvio.app.features.addons.firstEnabledManifestError
@@ -872,6 +873,8 @@ private fun rememberSettingsRootSearchRevealConnection(
     }
 }
 
+private val TabletSettingsSidebarWidth = 280.dp
+
 @Composable
 private fun TabletSettingsScreen(
     page: SettingsPage,
@@ -939,7 +942,7 @@ private fun TabletSettingsScreen(
     Row(modifier = Modifier.fillMaxSize()) {
         Surface(
             modifier = Modifier
-                .width(280.dp)
+                .width(TabletSettingsSidebarWidth)
                 .fillMaxSize(),
             color = MaterialTheme.colorScheme.surface,
         ) {
@@ -1026,6 +1029,7 @@ private fun TabletSettingsScreen(
                 }
             }
             val watchPartyRowClick = watchPartyRow(onWatchPartyClick)
+            val sidePadding = readableSidePadding(minimum = 40.dp, reservedWidth = TabletSettingsSidebarWidth)
             NuvioReorderableLazyColumn(
                 state = listState,
                 onReorder = ::moveSettingsListRow,
@@ -1034,9 +1038,9 @@ private fun TabletSettingsScreen(
                     .fillMaxSize()
                     .nestedScroll(rootSearchRevealConnection),
                 contentPadding = PaddingValues(
-                    start = 40.dp,
+                    start = sidePadding,
                     top = topOffset,
-                    end = 40.dp,
+                    end = sidePadding,
                     bottom = 40.dp + bottomOverlayPadding,
                 ),
                 scrollThresholdPadding = PaddingValues(top = topOffset, bottom = bottomOverlayPadding),

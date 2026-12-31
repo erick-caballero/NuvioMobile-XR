@@ -4,10 +4,13 @@ import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -84,28 +87,39 @@ actual fun ProvideXrEnvironment(content: @Composable () -> Unit) {
     }
 
     val cinemaModeActive = remember { mutableStateOf(false) }
+    val density = LocalDensity.current
 
     CompositionLocalProvider(
         LocalXrCapabilities provides capabilities,
         LocalXrSpaceController provides spaceController,
         LocalXrCinemaModeActive provides cinemaModeActive,
+        // Not through XrScaled: wrapping the app only once the headset is ready would restart it.
+        LocalXrUnscaledDensity provides density.takeIf { capabilities.isXrDevice },
+        LocalDensity provides if (capabilities.isXrDevice) {
+            Density(density.density * XR_UI_SCALE, density.fontScale)
+        } else {
+            density
+        },
     ) {
         content()
         if (capabilities.isSpatialUiEnabled && !cinemaModeActive.value) {
-            Subspace {
-                SpatialMainPanel(
-                    modifier = SubspaceModifier
-                        .width(1280.dp)
-                        .height(820.dp)
-                        .movable(enabled = true, movePolicy = MovePolicy.Default)
-                        .resizable(
-                            enabled = true,
-                            minimumSize = DpVolumeSize(640.dp, 480.dp, 0.dp),
-                            maximumSize = DpVolumeSize(1920.dp, 1200.dp, 0.dp),
-                            maintainAspectRatio = false,
-                            resizePolicy = ResizePolicy.Default,
-                        ),
-                )
+            // Panel sizes are sizes in the room, which the interface scale must not change.
+            CompositionLocalProvider(LocalDensity provides density) {
+                Subspace {
+                    SpatialMainPanel(
+                        modifier = SubspaceModifier
+                            .width(1280.dp)
+                            .height(820.dp)
+                            .movable(enabled = true, movePolicy = MovePolicy.Default)
+                            .resizable(
+                                enabled = true,
+                                minimumSize = DpVolumeSize(640.dp, 480.dp, 0.dp),
+                                maximumSize = DpVolumeSize(1920.dp, 1200.dp, 0.dp),
+                                maintainAspectRatio = false,
+                                resizePolicy = ResizePolicy.Default,
+                            ),
+                    )
+                }
             }
         }
     }
@@ -119,7 +133,25 @@ actual fun PlatformSpatialDialog(
     usePlatformDefaultWidth: Boolean,
     content: @Composable () -> Unit,
 ) {
-    if (LocalXrCapabilities.current.isSpatialUiEnabled) {
+    val cinemaHost = LocalXrCinemaDialogHost.current
+    if (cinemaHost?.isAttached == true) {
+        val latestOnDismiss by rememberUpdatedState(onDismissRequest)
+        val latestDismissOnBack by rememberUpdatedState(dismissOnBackPress)
+        val latestContent by rememberUpdatedState(content)
+        DisposableEffect(cinemaHost, dismissOnClickOutside) {
+            val key = Any()
+            cinemaHost.show(
+                XrCinemaDialog(
+                    key = key,
+                    dismissOnClickOutside = dismissOnClickOutside,
+                    onDismissRequest = { latestOnDismiss() },
+                    onBack = { if (latestDismissOnBack) latestOnDismiss() },
+                    content = { latestContent() },
+                ),
+            )
+            onDispose { cinemaHost.hide(key) }
+        }
+    } else if (LocalXrCapabilities.current.isSpatialUiEnabled) {
         SpatialDialog(
             onDismissRequest = onDismissRequest,
             properties = SpatialDialogProperties(
@@ -127,8 +159,9 @@ actual fun PlatformSpatialDialog(
                 dismissOnClickOutside = dismissOnClickOutside,
                 usePlatformDefaultWidth = usePlatformDefaultWidth,
             ),
-            content = content,
-        )
+        ) {
+            XrScaled(content = content)
+        }
     } else {
         Dialog(
             onDismissRequest = onDismissRequest,
@@ -145,47 +178,31 @@ actual fun PlatformSpatialDialog(
 @Composable
 actual fun PlatformOrbiter(
     edge: XrOrbiterEdge,
-    offsetX: Dp,
-    offsetY: Dp,
+    gap: Dp,
     offsetZ: Dp,
     cornerRadius: Dp,
     content: @Composable () -> Unit,
 ) {
     if (!LocalXrCapabilities.current.isSpatialUiEnabled) return
-    val offset = DpVolumeOffset(x = offsetX, y = offsetY, z = offsetZ)
+    val inside = OrbiterPosition.EdgeAlignment.Inside
+    val outside = OrbiterPosition.EdgeAlignment.Outside
+    // Orbiter offsets have Y pointing up, so away from the panel is negative at the bottom.
+    val above = DpVolumeOffset(y = gap, z = offsetZ)
+    val below = DpVolumeOffset(y = -gap, z = offsetZ)
     val position = when (edge) {
-        XrOrbiterEdge.TopCenter -> OrbiterPosition.TopCenter(
-            OrbiterPosition.EdgeAlignment.Outside,
-            offset,
-        )
-        XrOrbiterEdge.BottomCenter -> OrbiterPosition.BottomCenter(
-            OrbiterPosition.EdgeAlignment.Outside,
-            offset,
-        )
-        XrOrbiterEdge.CenterStart -> OrbiterPosition.CenterStart(
-            OrbiterPosition.EdgeAlignment.Outside,
-            offset,
-        )
-        XrOrbiterEdge.CenterEnd -> OrbiterPosition.CenterEnd(
-            OrbiterPosition.EdgeAlignment.Outside,
-            offset,
-        )
-        XrOrbiterEdge.BottomStart -> OrbiterPosition.BottomStart(
-            OrbiterPosition.EdgeAlignment.Inside,
-            OrbiterPosition.EdgeAlignment.Outside,
-            offset,
-        )
-        XrOrbiterEdge.BottomEnd -> OrbiterPosition.BottomEnd(
-            OrbiterPosition.EdgeAlignment.Inside,
-            OrbiterPosition.EdgeAlignment.Outside,
-            offset,
-        )
+        XrOrbiterEdge.TopCenter -> OrbiterPosition.TopCenter(outside, above)
+        XrOrbiterEdge.BottomCenter -> OrbiterPosition.BottomCenter(outside, below)
+        XrOrbiterEdge.CenterStart -> OrbiterPosition.CenterStart(outside, DpVolumeOffset(x = -gap, z = offsetZ))
+        XrOrbiterEdge.CenterEnd -> OrbiterPosition.CenterEnd(outside, DpVolumeOffset(x = gap, z = offsetZ))
+        XrOrbiterEdge.BottomStart -> OrbiterPosition.BottomStart(inside, outside, below)
+        XrOrbiterEdge.BottomEnd -> OrbiterPosition.BottomEnd(inside, outside, below)
     }
     Orbiter(
         position = position,
-        shape = SpatialRoundedCornerShape(CornerSize(cornerRadius)),
-        content = content,
-    )
+        shape = SpatialRoundedCornerShape(CornerSize(cornerRadius * XR_UI_SCALE)),
+    ) {
+        XrScaled(content = content)
+    }
 }
 
 @Composable

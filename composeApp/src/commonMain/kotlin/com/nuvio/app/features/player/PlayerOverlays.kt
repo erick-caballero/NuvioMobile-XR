@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -78,6 +79,24 @@ internal data class GestureFeedbackState(
 )
 
 
+internal val GestureFeedbackIcon.imageVector: ImageVector
+    get() = when (this) {
+        GestureFeedbackIcon.Speed -> Icons.Rounded.Speed
+        GestureFeedbackIcon.Brightness -> Icons.Rounded.Brightness6
+        GestureFeedbackIcon.Volume -> Icons.AutoMirrored.Rounded.VolumeUp
+        GestureFeedbackIcon.VolumeMuted -> Icons.AutoMirrored.Rounded.VolumeOff
+        GestureFeedbackIcon.SeekForward -> Icons.Rounded.FastForward
+        GestureFeedbackIcon.SeekBackward -> Icons.Rounded.FastRewind
+    }
+
+@Composable
+internal fun GestureFeedbackState.messageText(): String =
+    messageRes?.let { stringResource(it, *messageArgs.toTypedArray()) } ?: message.orEmpty()
+
+@Composable
+internal fun GestureFeedbackState.secondaryMessageText(): String? =
+    secondaryMessageRes?.let { stringResource(it, *secondaryMessageArgs.toTypedArray()) } ?: secondaryMessage
+
 @Composable
 internal fun GestureFeedbackPill(
     feedback: GestureFeedbackState,
@@ -93,21 +112,10 @@ internal fun GestureFeedbackPill(
     } else {
         Color.White.copy(alpha = 0.15f)
     }
-    val icon = when (feedback.icon) {
-        GestureFeedbackIcon.Speed -> Icons.Rounded.Speed
-        GestureFeedbackIcon.Brightness -> Icons.Rounded.Brightness6
-        GestureFeedbackIcon.Volume -> Icons.AutoMirrored.Rounded.VolumeUp
-        GestureFeedbackIcon.VolumeMuted -> Icons.AutoMirrored.Rounded.VolumeOff
-        GestureFeedbackIcon.SeekForward -> Icons.Rounded.FastForward
-        GestureFeedbackIcon.SeekBackward -> Icons.Rounded.FastRewind
-    }
+    val icon = feedback.icon.imageVector
     val iconTint = if (feedback.isDanger) Color(0xFFFFC1C1) else Color.White
-    val messageText = feedback.messageRes?.let { resource ->
-        stringResource(resource, *feedback.messageArgs.toTypedArray())
-    } ?: feedback.message.orEmpty()
-    val secondaryMessageText = feedback.secondaryMessageRes?.let { resource ->
-        stringResource(resource, *feedback.secondaryMessageArgs.toTypedArray())
-    } ?: feedback.secondaryMessage
+    val messageText = feedback.messageText()
+    val secondaryMessageText = feedback.secondaryMessageText()
 
     Row(
         modifier = modifier

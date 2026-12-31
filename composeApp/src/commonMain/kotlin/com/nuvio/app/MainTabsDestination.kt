@@ -55,6 +55,8 @@ import com.nuvio.app.core.ui.rememberNuvioNavBarScrollState
 import com.nuvio.app.core.xr.LocalXrCapabilities
 import com.nuvio.app.core.xr.LocalXrSpaceController
 import com.nuvio.app.core.xr.PlatformOrbiter
+import com.nuvio.app.core.xr.XrGlass
+import com.nuvio.app.core.xr.XrGlassPanel
 import com.nuvio.app.core.xr.XrOrbiterEdge
 import com.nuvio.app.features.profiles.NuvioProfile
 import com.nuvio.app.features.profiles.ProfileSwitcherTab
@@ -277,18 +279,8 @@ internal fun MainTabsDestination(
 
         if (isXrSpatialUi) {
             val tokens = MaterialTheme.nuvio
-            PlatformOrbiter(
-                edge = XrOrbiterEdge.BottomCenter,
-                offsetY = 24.dp,
-                offsetZ = 24.dp,
-                cornerRadius = 32.dp,
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(32.dp),
-                    color = tokens.colors.surfaceElevated.copy(alpha = 0.94f),
-                    contentColor = tokens.colors.textPrimary,
-                    border = BorderStroke(tokens.borders.thin, SurfaceEdge),
-                ) {
+            PlatformOrbiter(edge = XrOrbiterEdge.BottomCenter, cornerRadius = XrGlass.PanelRadius) {
+                XrGlassPanel {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -302,7 +294,7 @@ internal fun MainTabsDestination(
                                 Icon(
                                     imageVector = Icons.Filled.Home,
                                     contentDescription = stringResource(Res.string.compose_nav_home),
-                                    modifier = Modifier.size(22.dp),
+                                    modifier = Modifier.size(26.dp),
                                 )
                             },
                         )
@@ -314,7 +306,7 @@ internal fun MainTabsDestination(
                                 Icon(
                                     painter = painterResource(Res.drawable.sidebar_search),
                                     contentDescription = stringResource(Res.string.compose_nav_search),
-                                    modifier = Modifier.size(22.dp),
+                                    modifier = Modifier.size(26.dp),
                                 )
                             },
                         )
@@ -326,18 +318,18 @@ internal fun MainTabsDestination(
                                 Icon(
                                     painter = painterResource(Res.drawable.sidebar_library),
                                     contentDescription = stringResource(Res.string.compose_nav_library),
-                                    modifier = Modifier.size(22.dp),
+                                    modifier = Modifier.size(26.dp),
                                 )
                             },
                         )
                         Row(
                             modifier = Modifier
-                                .heightIn(min = 56.dp)
+                                .heightIn(min = XrGlass.MinTarget)
                                 .widthIn(min = 72.dp)
-                                .clip(RoundedCornerShape(28.dp))
+                                .clip(RoundedCornerShape(XrGlass.MinTarget / 2))
                                 .background(
                                     if (selectedTab == AppScreenTab.Settings) {
-                                        tokens.colors.accent.copy(alpha = 0.22f)
+                                        tokens.colors.accent
                                     } else {
                                         Color.Transparent
                                     },
@@ -356,9 +348,9 @@ internal fun MainTabsDestination(
                             )
                             Text(
                                 text = stringResource(Res.string.compose_nav_profile),
-                                style = MaterialTheme.typography.labelLarge,
+                                style = MaterialTheme.typography.titleMedium,
                                 fontWeight = if (selectedTab == AppScreenTab.Settings) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (selectedTab == AppScreenTab.Settings) tokens.colors.accent else tokens.colors.textPrimary,
+                                color = if (selectedTab == AppScreenTab.Settings) tokens.colors.onAccent else XrGlass.ContentColor,
                             )
                         }
                         if (xrSpaceController != null) {
@@ -366,7 +358,7 @@ internal fun MainTabsDestination(
                                 modifier = Modifier
                                     .width(1.dp)
                                     .height(32.dp)
-                                    .background(tokens.colors.borderDefault),
+                                    .background(XrGlass.RimBottom),
                             )
                             XrOrbiterNavButton(
                                 label = stringResource(Res.string.xr_home_space),
@@ -376,7 +368,7 @@ internal fun MainTabsDestination(
                                     Icon(
                                         imageVector = Icons.Rounded.CloseFullscreen,
                                         contentDescription = stringResource(Res.string.xr_home_space),
-                                        modifier = Modifier.size(20.dp),
+                                        modifier = Modifier.size(26.dp),
                                     )
                                 },
                             )
@@ -396,13 +388,13 @@ private fun XrOrbiterNavButton(
     icon: @Composable () -> Unit,
 ) {
     val tokens = MaterialTheme.nuvio
-    val contentColor = if (selected) tokens.colors.accent else tokens.colors.textPrimary
+    val contentColor = if (selected) tokens.colors.onAccent else XrGlass.ContentColor
     Row(
         modifier = Modifier
-            .heightIn(min = 56.dp)
+            .heightIn(min = XrGlass.MinTarget)
             .widthIn(min = 72.dp)
-            .clip(RoundedCornerShape(28.dp))
-            .background(if (selected) tokens.colors.accent.copy(alpha = 0.22f) else Color.Transparent)
+            .clip(RoundedCornerShape(XrGlass.MinTarget / 2))
+            .background(if (selected) tokens.colors.accent else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(horizontal = 18.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -413,7 +405,7 @@ private fun XrOrbiterNavButton(
         }
         Text(
             text = label,
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.titleMedium,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             color = contentColor,
         )

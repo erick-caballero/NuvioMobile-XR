@@ -344,6 +344,9 @@ private fun ExoPlayerSurface(
     val xrExternalSurface = xrBridge?.externalSurface
     val currentPlayerRef = remember { AtomicReference<ExoPlayer?>(null) }
     var xrSubtitleViewRef by remember { mutableStateOf<SubtitleView?>(null) }
+    // Makes subtitles take up the same share of the cinema screen as they do on a phone.
+    // The subtitles are on a panel of their own, which doesn't have the interface scale of this one.
+    val xrSubtitleReferenceHeightPx = SUBTITLE_REFERENCE_HEIGHT.value * context.resources.displayMetrics.density
     var latestExoCues by remember(playerSourceKey) { mutableStateOf<List<Cue>>(emptyList()) }
     var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
     var videoAspectRatio by remember(playerSourceKey) { mutableStateOf(0f) }
@@ -1452,7 +1455,7 @@ private fun ExoPlayerSurface(
                     playerViewRef?.subtitleView?.setCues(refreshed)
                     xrSubtitleViewRef?.setCues(refreshed)
                     playerViewRef?.applySubtitleStyle(style, pipVideoHeightPx)
-                    xrSubtitleViewRef?.applyNuvioSubtitleStyle(style, null)
+                    xrSubtitleViewRef?.applyNuvioSubtitleStyle(style, xrSubtitleReferenceHeightPx)
                 }
 
                 override fun applySubtitlePreferences(
@@ -1577,7 +1580,7 @@ private fun ExoPlayerSurface(
                         factory = { ctx ->
                             SubtitleView(ctx).apply {
                                 setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                                applyNuvioSubtitleStyle(currentSubtitleStyle, null)
+                                applyNuvioSubtitleStyle(currentSubtitleStyle, xrSubtitleReferenceHeightPx)
                                 xrSubtitleViewRef = this
                                 sidecarController.bindSubtitleView(this)
                                 if (sidecarController.isSidecarActive() == false) {
@@ -1587,7 +1590,7 @@ private fun ExoPlayerSurface(
                         },
                         update = { view ->
                             view.setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                            view.applyNuvioSubtitleStyle(currentSubtitleStyle, null)
+                            view.applyNuvioSubtitleStyle(currentSubtitleStyle, xrSubtitleReferenceHeightPx)
                             xrSubtitleViewRef = view
                             sidecarController.bindSubtitleView(view)
                             if (sidecarController.isSidecarActive() == false) {
@@ -1615,7 +1618,11 @@ private fun ExoPlayerSurface(
                             },
                         )
                     }
-                    StyledSubtitleOverlay(subtitlePresenter.cues, currentSubtitleStyle)
+                    StyledSubtitleOverlay(
+                        subtitlePresenter.cues,
+                        currentSubtitleStyle,
+                        maxScale = Float.MAX_VALUE,
+                    )
                 }
             }
         }
@@ -3425,7 +3432,11 @@ private fun PlayerView.applySubtitleStyle(style: SubtitleStyleState, pipVideoHei
     subtitleView?.applyNuvioSubtitleStyle(style, pipVideoHeightPx)
 }
 
-private fun SubtitleView.applyNuvioSubtitleStyle(style: SubtitleStyleState, pipVideoHeightPx: Float? = null) {
+/**
+ * With [referenceVideoHeightPx], the text keeps the share of the video height it would have on a video
+ * that tall, however large this view is. Without it, the text has a fixed size.
+ */
+private fun SubtitleView.applyNuvioSubtitleStyle(style: SubtitleStyleState, referenceVideoHeightPx: Float? = null) {
     val baseBottomPaddingFraction = SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION * 2f / 3f
     val offsetFraction = (style.bottomOffset / 1000f).coerceIn(0f, 0.2f)
     val bottomPaddingFraction = (baseBottomPaddingFraction + offsetFraction).coerceIn(0f, 0.4f)
@@ -3445,11 +3456,11 @@ private fun SubtitleView.applyNuvioSubtitleStyle(style: SubtitleStyleState, pipV
     )
     val fontSizeSp = style.fontSizeSp.toFloat()
     when {
-        pipVideoHeightPx == null -> setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, fontSizeSp)
+        referenceVideoHeightPx == null -> setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, fontSizeSp)
         // The PiP window matches the video, so a fraction of its height follows window resizes.
-        pipVideoHeightPx > 0f -> setFractionalTextSize(
+        referenceVideoHeightPx > 0f -> setFractionalTextSize(
             TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, fontSizeSp, resources.displayMetrics) /
-                pipVideoHeightPx,
+                referenceVideoHeightPx,
         )
         // Full-screen size unknown: fall back to a fixed PiP scale.
         else -> setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, fontSizeSp * PIP_FALLBACK_SUBTITLE_SCALE)

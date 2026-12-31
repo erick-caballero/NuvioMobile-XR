@@ -47,9 +47,55 @@ There is no separate app or game engine. On phones, tablets, and iOS, spatial co
   - **Generic `sbs`**: promoted to Full-SBS when frame aspect ratio `>= 2.8`, otherwise Half-SBS.
   - **Generic `ou` / `tb` / `tab`**: only matched when paired with `3d`, `stereo`, or `stereoscopic` (promoted to Full-TB when frame aspect ratio `<= 1.15`).
 - **Theater focus & dimming**:
-  - Quick cycle pill & settings dialog between `Passthrough`, `Dimmed Theater` (adjustable passthrough opacity `0–85%`), and `Cinema Dark`.
+  - Screen tray & settings dialog between `Passthrough`, `Dimmed Theater` (adjustable passthrough opacity `0–85%`), and `Cinema Dark`.
 - **Screen-anchored spatial audio**:
   - Sets `C.SPATIALIZATION_BEHAVIOR_AUTO` on Media3 `AudioAttributes`, avoids automatic Bluetooth 2.0 stereo downmix on XR headsets when spatial audio is enabled, and attaches `SpatialAudioTrackBuilder.setPointSourceParams(...)` inside a `DefaultAudioTrackProvider` (compatible with bundled Media3 1.8.0) anchored to the cinema `SurfaceEntity` / `mainPanelEntity`.
+
+## Playback controls
+
+- **Pinch the video** to show or hide the controls.
+- **Pinch and hold** to play fast, at the speed set in *Settings → Playback → Hold to speed* (2x by default).
+  Playback returns to the previous speed on release, and also when hand tracking is lost or the player closes.
+- **Pinch twice** on the left or right part of the video to jump back or forward.
+- For a lasting change, the speed button opens a row of speeds.
+
+`XrPinchGestureDetector` turns the raw input into these gestures. It is fed from two places: the video surface
+(`InteractionPolicy`) and the subtitle layer in front of it, which receives most pinches because it covers the
+video. libmpv renders into the main panel and uses the same detector.
+
+The deck under the screen (`XrCinemaDeck.kt`) keeps play in the exact middle. Sound and subtitles are on the
+left, the screen on the right. Rarely used controls sit in trays that open downwards, so nothing being looked at
+moves. `XrControlDeckTest` saves images of it to `composeApp/build/xr-screens`.
+
+## Layout rules
+
+| Rule | Value | Where |
+| --- | --- | --- |
+| Smallest target | 60dp (Android XR asks for 56dp), 8dp apart | `XrGlass` |
+| Gap between a panel and its orbiters | 20dp | `XrCinemaSizing.ORBITER_GAP_DP` |
+| Size of the app on a headset | 115%, so the smallest labels reach about 14dp | `XR_UI_SCALE` |
+| Size of the playback controls | 100% on the Compact screen to 130% on IMAX | `XrCinemaSizing.controlScale` |
+| Widest form or settings list / button | 840dp / 420dp | `XrLayout.kt` |
+| Side panels | Next to the screen up to 40° from its middle, else over its edge | `pickerFitsBesideScreen` |
+
+**Glass.** Android XR has no backdrop blur: an app can't read the room, the environment or the video behind its
+panels. `XrGlassPanel` gets its look from a tint, a lit rim and a sheen. The tint is as clear as it can be while
+text keeps a contrast of 4.5:1 in front of pure white (`XrLayoutTest`).
+
+## Pitfalls
+
+Found by reading the sources of `androidx.xr.compose` 1.0.0-rc02 and SceneCore 1.0.1:
+
+- **Orbiter offsets have Y pointing up**, unlike everything else in Compose. Below a panel, "further away" is a
+  negative Y. `PlatformOrbiter` takes a gap instead.
+- **Anything attached to a hidden panel is invisible and gets no input.** During ExoPlayer playback the main panel
+  is hidden, and `SpatialDialog` attaches to it. `PlatformSpatialDialog` hands dialogs to `XrCinemaDialogHost`
+  then. A plain Compose `Dialog` or `Popup` opened from the player would still be lost.
+- **Orbiters can't be larger than their panel.** A portrait video gets a narrow deck.
+- **`SpatialDialog` has no window to fill.** `fillMaxWidth()` before a maximum width makes it 7800px wide.
+- **`ResizePolicy.system` keeps the dragged size** for as long as the modifier exists, whatever size the layout asks
+  for later.
+- **Every panel starts over with the density of the device.** `XrScaled` has to be inside each orbiter and dialog.
 
 ## Settings
 
@@ -85,5 +131,14 @@ XR preferences are stored locally per profile and excluded from cross-device syn
    - Tab navigation moves to the bottom floating Orbiter.
    - Dialogs and sheets open as `SpatialDialog` panels.
    - Cinema video resizes cleanly to 2.39:1 / 16:9 / 4:3 streams with Orbiters outside the frame.
-   - Toggle 3D mode (`H-SBS`, `F-SBS`, `H-TB`, `F-TB`, `MV-HEVC`), Theater dimming, Screen size, and Spatial Audio from the top Orbiter.
+   - Toggle 3D mode (`H-SBS`, `F-SBS`, `H-TB`, `F-TB`, `MV-HEVC`), Theater dimming, Screen size, and Spatial Audio from the Screen tray. The 3D dialog has to appear in front of the video.
+   - Pinch and hold the video: it plays at 2x and returns to 1x on release. Do it once more and drop your hand out of view.
+   - Drag the screen larger, then pick another size in the Screen tray.
+   - Leave Full Space during playback. It must not come back by itself.
+   - Play something with libmpv, let the controls hide and pinch to bring them back.
    - Confirm IntroDB Skip Intro, Next Episode, subtitles (including libass), and side pickers render beside/outside the video without interrupting playback when switching between Home Space and Full Space.
+
+### Not solved yet
+
+- The status pill of a watch party ("Waiting for …") is drawn in the main panel and can't be seen while ExoPlayer plays in Full Space. Its panel works.
+- Pausing doesn't show the description of the title in Full Space, as it does on a phone.

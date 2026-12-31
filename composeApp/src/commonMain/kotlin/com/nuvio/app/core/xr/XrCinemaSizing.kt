@@ -1,5 +1,8 @@
 package com.nuvio.app.core.xr
 
+import kotlin.math.PI
+import kotlin.math.atan
+
 data class CinemaPanelDimensions(
     val widthDp: Float,
     val heightDp: Float,
@@ -14,6 +17,62 @@ object XrCinemaSizing {
     private const val MAX_PANEL_WIDTH_DP = 2200f
     private const val MIN_PANEL_HEIGHT_DP = 240f
     private const val MAX_PANEL_HEIGHT_DP = 1240f
+
+    /** Gap between the video and the controls around it. Android XR recommends 20dp. */
+    const val ORBITER_GAP_DP = 20f
+
+    /** Below this, the control deck stacks its buttons in two rows. */
+    const val COMPACT_DECK_WIDTH_DP = 720f
+
+    private const val DECK_WIDTH_DP = 900f
+    private const val METERS_PER_DP_AT_ONE_METER = 0.000868
+    private const val MAX_PICKER_ANGLE_DEGREES = 40f
+    private const val MIN_CONTROL_SCALE = 1f
+    private const val MAX_CONTROL_SCALE = 1.3f
+
+    /**
+     * How much to enlarge the controls for a screen of [panelWidthDp]. A bigger screen pushes the
+     * controls further from the centre of view, where small buttons are harder to look at and hit.
+     */
+    fun controlScale(panelWidthDp: Float): Float {
+        val smallest = XrScreenSizePreset.Compact.baseWidthDp
+        val largest = XrScreenSizePreset.Imax.baseWidthDp
+        val progress = ((panelWidthDp - smallest) / (largest - smallest)).coerceIn(0f, 1f)
+        return MIN_CONTROL_SCALE + (MAX_CONTROL_SCALE - MIN_CONTROL_SCALE) * progress
+    }
+
+    /** Orbiters can't be wider than the panel they belong to, so the deck shrinks with narrow videos. */
+    fun deckWidthDp(panelWidthDp: Float): Float =
+        (DECK_WIDTH_DP * controlScale(panelWidthDp)).coerceAtMost(panelWidthDp)
+
+    /**
+     * Whether a card of [cardWidthDp] fits below the video next to the open control deck. If not, it
+     * has to sit on the corner of the video instead, or it would cover the controls.
+     */
+    fun cardFitsBesideDeck(panelWidthDp: Float, cardWidthDp: Float): Boolean =
+        (panelWidthDp - deckWidthDp(panelWidthDp)) / 2f >= cardWidthDp + ORBITER_GAP_DP
+
+    /**
+     * How far, in degrees, something [offsetDp] away from the middle of the screen is from looking
+     * straight ahead. Android XR draws 1dp at 0.868mm for every metre of distance, so this holds
+     * wherever the screen is placed.
+     */
+    fun degreesFromCenter(offsetDp: Float): Float = (atan(offsetDp * METERS_PER_DP_AT_ONE_METER) * 180.0 / PI).toFloat()
+
+    /**
+     * Whether a side panel of [pickerWidthDp] fits next to the video without having to turn away
+     * from it. Next to the largest screens it would be out of view, so there it floats over the edge.
+     */
+    fun pickerFitsBesideScreen(panelWidthDp: Float, pickerWidthDp: Float): Boolean =
+        degreesFromCenter(panelWidthDp / 2f + ORBITER_GAP_DP + pickerWidthDp / 2f) <= MAX_PICKER_ANGLE_DEGREES
+
+    /** Applies the size the user dragged the screen to, keeping the shape of the video. */
+    fun CinemaPanelDimensions.scaledBy(scale: Float): CinemaPanelDimensions {
+        val largest = minOf(MAX_PANEL_WIDTH_DP / widthDp, MAX_PANEL_HEIGHT_DP / heightDp)
+        val smallest = maxOf(MIN_PANEL_WIDTH_DP / widthDp, MIN_PANEL_HEIGHT_DP / heightDp).coerceAtMost(largest)
+        val applied = scale.coerceIn(smallest, largest)
+        return copy(widthDp = widthDp * applied, heightDp = heightDp * applied)
+    }
 
     fun effectiveAspectRatio(
         videoWidth: Int,

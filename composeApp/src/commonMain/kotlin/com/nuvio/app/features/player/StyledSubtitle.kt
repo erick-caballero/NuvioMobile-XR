@@ -38,12 +38,21 @@ import androidx.compose.ui.unit.sp
 private const val TOP_SUBTITLE_INSET_FRACTION = 0.08f
 private const val SIDE_SUBTITLE_INSET_FRACTION = 0.05f
 
+/** Height of a phone held sideways. */
+internal val SUBTITLE_REFERENCE_HEIGHT = 360.dp
+
 @Composable
-internal fun StyledSubtitleOverlay(cues: StyledSubtitleCues, style: SubtitleStyleState, modifier: Modifier = Modifier) {
+internal fun StyledSubtitleOverlay(
+    cues: StyledSubtitleCues,
+    style: SubtitleStyleState,
+    modifier: Modifier = Modifier,
+    /** Text grows with the video up to this factor. Text sizes are chosen for a phone, which is [SUBTITLE_REFERENCE_HEIGHT] tall. */
+    maxScale: Float = 1f,
+) {
     val fontFamily = rememberSubtitleFontFamily(style.appearance.fontId)
     if (cues.isEmpty) return
     BoxWithConstraints(modifier.fillMaxSize()) {
-        val scale = (maxHeight / 360.dp).coerceAtMost(1f)
+        val scale = (maxHeight / SUBTITLE_REFERENCE_HEIGHT).coerceAtMost(maxScale)
         val bottomInset = maxHeight * (0.0533f + style.bottomOffset.coerceIn(0, 200) / 1000f)
         val topInset = maxHeight * TOP_SUBTITLE_INSET_FRACTION
         val sideInset = maxWidth * SIDE_SUBTITLE_INSET_FRACTION

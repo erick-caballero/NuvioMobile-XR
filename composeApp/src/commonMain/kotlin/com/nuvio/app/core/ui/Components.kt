@@ -70,6 +70,8 @@ import org.jetbrains.compose.resources.stringResource
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import com.nuvio.app.core.xr.fillButtonWidth
+import com.nuvio.app.core.xr.readableSidePadding
 import com.nuvio.app.navigation.LocalNativeNavigationBarHidden
 import com.nuvio.app.navigation.LocalUseNativeNavigation
 
@@ -84,6 +86,8 @@ fun NuvioScreen(
 ) {
     val tokens = MaterialTheme.nuvio
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    // Screens without padding lay out rows of posters, which do want the whole width.
+    val sidePadding = if (horizontalPadding > 0.dp) readableSidePadding(horizontalPadding) else horizontalPadding
     NuvioReorderableLazyColumn(
         state = listState,
         onReorder = onReorder,
@@ -92,9 +96,9 @@ fun NuvioScreen(
             .fillMaxSize()
             .background(tokens.colors.background),
         contentPadding = PaddingValues(
-            start = horizontalPadding,
+            start = sidePadding,
             top = topPadding ?: tokens.spacing.screenTop + statusBarTop + nuvioPlatformExtraTopPadding,
-            end = horizontalPadding,
+            end = sidePadding,
             bottom = nuvioSafeBottomPadding(tokens.spacing.screenBottom),
         ).withVerticalBar(),
         scrollThresholdPadding = PaddingValues(
@@ -317,7 +321,7 @@ fun NuvioPrimaryButton(
     Button(
         onClick = onClick,
         modifier = modifier
-            .fillMaxWidth()
+            .fillButtonWidth()
             .height(NuvioTokens.Space.s48 + NuvioTokens.Space.s4),
         enabled = enabled,
         shape = tokens.shapes.button,
