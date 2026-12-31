@@ -179,6 +179,7 @@ internal fun PlayerScreenRuntime.resetIdentityStateIfNeeded() {
         engineFailoverDisarmed = false
         engineFailoverSourceIdentity = null
         playbackEngineOverride = null
+        xrStereoChoice = com.nuvio.app.core.xr.XrStereoChoice.Auto
         autoFetchedAddonSubtitlesForKey = null
     }
 

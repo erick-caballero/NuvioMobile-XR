@@ -1222,6 +1222,12 @@ object WatchProgressRepository {
         )
     }
 
+    /** Adds the positions of an exported account. Whatever was watched later on this device wins. */
+    internal fun importProgress(records: List<ProgressSyncRecord>) {
+        applyExternalProgress(records.map { it.toWatchProgressEntry(cached = null) })
+        resolveRemoteMetadata()
+    }
+
     fun applyExternalProgress(entries: List<WatchProgressEntry>) {
         ensureLoaded()
         var changed = false

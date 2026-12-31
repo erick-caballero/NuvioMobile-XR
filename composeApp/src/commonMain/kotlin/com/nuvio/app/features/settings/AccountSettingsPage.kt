@@ -33,8 +33,14 @@ import com.nuvio.app.core.ui.NuvioStatusModal
 import com.nuvio.app.core.ui.NuvioSurfaceCard
 import com.nuvio.app.core.ui.NuvioTokens
 import com.nuvio.app.core.ui.nuvio
+import com.nuvio.app.core.xr.fillButtonWidth
 import kotlinx.coroutines.launch
+import com.nuvio.app.features.backup.NuvioBackupImporter
+import com.nuvio.app.features.backup.rememberBackupFilePicker
 import nuvio.composeapp.generated.resources.Res
+import nuvio.composeapp.generated.resources.backup_import_action
+import nuvio.composeapp.generated.resources.backup_import_entry
+import nuvio.composeapp.generated.resources.backup_import_entry_desc
 import nuvio.composeapp.generated.resources.action_cancel
 import nuvio.composeapp.generated.resources.compose_settings_page_account
 import nuvio.composeapp.generated.resources.auth_account_deletion_failed
@@ -109,6 +115,26 @@ private fun AccountSettingsBody(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+            }
+        }
+
+        val pickBackup = rememberBackupFilePicker(NuvioBackupImporter::load)
+        if (pickBackup != null && NuvioBackupImporter.isAvailable(authState)) {
+            NuvioSurfaceCard {
+                Text(
+                    text = stringResource(Res.string.backup_import_entry),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.nuvio.colors.textPrimary,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = stringResource(Res.string.backup_import_entry_desc),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.nuvio.colors.textMuted,
+                )
+                Spacer(modifier = Modifier.height(14.dp))
+                NuvioPrimaryButton(text = stringResource(Res.string.backup_import_action), onClick = pickBackup)
             }
         }
 
@@ -205,7 +231,7 @@ private fun DeleteAccountCard(
         Button(
             onClick = onDeleteClick,
             modifier = Modifier
-                .fillMaxWidth()
+                .fillButtonWidth()
                 .height(NuvioTokens.Space.s48 + NuvioTokens.Space.s4),
             shape = tokens.shapes.button,
             colors = ButtonDefaults.buttonColors(

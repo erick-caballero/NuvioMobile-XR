@@ -58,6 +58,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 
 private const val PUSH_DEBOUNCE_MS = 1500L
@@ -234,6 +235,40 @@ object ProfileSettingsSync {
         }
         SupabaseProvider.client.postgrest.rpc("sync_push_profile_settings_blob", params)
         log.d { "pushToRemoteLocked(profileId=$profileId) — success" }
+    }
+
+    /**
+     * Replaces the settings of the active profile with those of an exported account. [mobile] are the
+     * settings of the phone app. Without them, [tv] fills in what the TV and web apps have in common.
+     */
+    internal suspend fun importSettings(mobile: JsonObject?, tv: JsonObject?): Boolean = syncMutex.withLock {
+        ensureRepositoriesLoaded()
+        val blob = runCatching {
+            when {
+                mobile != null -> json.decodeFromJsonElement(MobileProfileSettingsBlob.serializer(), mobile)
+                tv != null -> {
+                    val tvFeatures = tv["features"] as? JsonObject ?: return@withLock false
+                    if (!hasSharedTvSettings(tvFeatures)) return@withLock false
+                    val current = json.encodeToJsonElement(MobileProfileSettingsBlob.serializer(), exportSettingsBlob()).jsonObject
+                    val features = overlayTvSettings(current.getValue("features").jsonObject, tvFeatures)
+                    json.decodeFromJsonElement(
+                        MobileProfileSettingsBlob.serializer(),
+                        JsonObject(current + ("features" to features)),
+                    )
+                }
+                else -> return@withLock false
+            }
+        }.getOrElse { error ->
+            log.e(error) { "importSettings — failed to read the settings" }
+            return@withLock false
+        }
+        isApplyingRemoteBlob = true
+        try {
+            applyRemoteBlob(blob)
+        } finally {
+            isApplyingRemoteBlob = false
+        }
+        true
     }
 
     private fun exportSettingsBlob(): MobileProfileSettingsBlob {

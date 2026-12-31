@@ -275,14 +275,17 @@ internal fun PlayerScreenRuntime.cycleResizeMode() {
 }
 
 internal fun PlayerScreenRuntime.cyclePlaybackSpeed() {
-    if (partyBlocksControl()) return
     val speeds = listOf(1f, 1.25f, 1.5f, 2f)
     val current = playbackSnapshot.playbackSpeed
-    val next = speeds.firstOrNull { it > current + 0.01f } ?: speeds.first()
+    selectPlaybackSpeed(speeds.firstOrNull { it > current + 0.01f } ?: speeds.first())
+}
+
+internal fun PlayerScreenRuntime.selectPlaybackSpeed(speed: Float) {
+    if (partyBlocksControl()) return
     partyRateNudge = null
-    playerController?.setPlaybackSpeed(next)
-    publishPartyPlayback(rate = next)
-    showGestureMessage(formatPlaybackSpeedLabel(next))
+    playerController?.setPlaybackSpeed(speed)
+    publishPartyPlayback(rate = speed)
+    showGestureMessage(formatPlaybackSpeedLabel(speed))
     controlsVisible = true
 }
 

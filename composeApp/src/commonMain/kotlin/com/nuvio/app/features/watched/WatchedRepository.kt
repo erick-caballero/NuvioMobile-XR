@@ -798,6 +798,24 @@ object WatchedRepository {
         markWatched(items = items, trackerHistorySync = WatchedTrackerHistorySync.Skip, syncRemote = false)
     }
 
+    /** Adds the history of an exported account, keeping the date each title was watched on. */
+    internal fun importItems(items: Collection<WatchedItem>) {
+        ensureLoaded()
+        if (items.isEmpty()) return
+        itemsStore.update { nuvioItems, _, dirtyNuvioKeys, _ ->
+            items.forEach { item ->
+                val key = watchedItemKey(item.type, item.id, item.season, item.episode)
+                val existing = nuvioItems[key]
+                if (existing == null || existing.markedAtEpochMs < item.markedAtEpochMs) {
+                    nuvioItems[key] = item
+                    dirtyNuvioKeys += key
+                }
+            }
+        }
+        publish()
+        persist()
+    }
+
     internal fun unmarkWatchedLocally(items: Collection<WatchedItem>) {
         unmarkWatched(items = items, syncRemote = false)
     }

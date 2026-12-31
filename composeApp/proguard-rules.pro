@@ -66,3 +66,14 @@
 # Audio Sync speech recognition uses JNI to read configuration fields by name.
 -keep class com.k2fsa.sherpa.onnx.** { *; }
 -keep interface com.k2fsa.sherpa.onnx.** { *; }
+
+# Android XR runtime extensions are provided on XR devices at runtime.
+-dontwarn com.android.extensions.xr.**
+-dontwarn android.extensions.xr.**
+-dontwarn androidx.xr.**
+# The XR runtimes are looked up by name, and their native code calls back into these classes. The libraries only
+# keep some of them.
+-keep class androidx.xr.** { *; }
+-keep class com.google.androidxr.splitengine.** { *; }
+-keep class com.google.ar.imp.** { *; }
+-keep class com.google.imp.splitengine.** { *; }

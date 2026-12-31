@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https: http://localhost:* http://127.0.0.1:*; form-action 'none'; base-uri 'none'">
+<title>Export your Nuvio account</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --page: #f3f4f7; --card: #fff; --ink: #14161c; --soft: #565c69; --line: #d5d9e2;
+    --accent: #2f5bd7; --on-accent: #fff; --bad: #b3261e; --good: #1b7042;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --page: #0e1015; --card: #181b22; --ink: #f0f2f7; --soft: #a5acbb; --line: #333947;
+      --accent: #9db7ff; --on-accent: #0c1533; --bad: #ffb4ab; --good: #86d9a8;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 48px 16px; background: var(--page); color: var(--ink); font: 17px/1.5 system-ui, sans-serif; }
+  main { max-width: 520px; margin: 0 auto; }
+  h1 { font-size: 30px; line-height: 1.2; margin: 0 0 8px; }
+  p { margin: 0 0 16px; }
+  .soft { color: var(--soft); }
+  form, section { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 24px; margin-top: 24px; }
+  label { display: block; margin-bottom: 16px; font-weight: 600; }
+  input[type=email], input[type=password], input[type=url], input[type=text] {
+    display: block; width: 100%; margin-top: 6px; padding: 14px; font: inherit; font-weight: 400;
+    color: inherit; background: var(--page); border: 1px solid var(--line); border-radius: 12px;
+  }
+  .check { display: grid; grid-template-columns: 24px 1fr; gap: 12px; font-weight: 400; }
+  .check input { width: 22px; height: 22px; margin: 2px 0 0; accent-color: var(--accent); }
+  .check strong { display: block; }
+  button {
+    width: 100%; min-height: 56px; border: 0; border-radius: 14px; font: inherit; font-weight: 700;
+    color: var(--on-accent); background: var(--accent); cursor: pointer;
+  }
+  button:disabled { opacity: .55; cursor: default; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  details { margin-bottom: 16px; }
+  summary { cursor: pointer; color: var(--soft); padding: 6px 0; }
+  #message { min-height: 1.5em; margin: 16px 0 0; }
+  #message.bad { color: var(--bad); }
+  dl { display: grid; grid-template-columns: 1fr auto; gap: 6px 16px; margin: 0 0 20px; }
+  dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 600; }
+  h2 { margin: 0 0 12px; font-size: 21px; color: var(--good); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Export your Nuvio account</h1>
+  <p class="soft">Saves your profiles, add-ons, library, history and settings to a file that Nuvio XR can import.
+    Your password goes to Nuvio's server and nowhere else. Nothing in your account changes.</p>
+
+  <form id="form">
+    <label>Email
+      <input type="email" id="email" autocomplete="username" required>
+    </label>
+    <label>Password
+      <input type="password" id="password" autocomplete="current-password" required>
+    </label>
+    <label class="check">
+      <input type="checkbox" id="keys">
+      <span><strong>Include my API keys</strong>
+        <span class="soft">Debrid, TMDB, MDBList, IntroDB and AnimeSkip. Without them you type them in again.</span></span>
+    </label>
+    <details>
+      <summary>Use another server</summary>
+      <label>Server address
+        <input type="url" id="server" value="https://api.nuvio.tv" required>
+      </label>
+      <label>Publishable key
+        <input type="text" id="key" value="sb_publishable_1Clq8rlTVACkdcZuqr6_AD__xUUC_EN" spellcheck="false" required>
+      </label>
+    </details>
+    <button id="submit">Export</button>
+    <p id="message" role="status" aria-live="polite"></p>
+  </form>
+
+  <section id="result" hidden>
+    <h2 tabindex="-1">Your backup is ready</h2>
+    <dl id="counts"></dl>
+    <button id="download" type="button">Save the file</button>
+    <p class="soft" style="margin: 16px 0 0"><strong>Keep this file to yourself</strong> and delete it after importing.
+      Add-on addresses often contain your debrid key, even when API keys are not included.</p>
+  </section>
+</main>
+<script>
+"use strict";
+// The server, its public key and the export call are the ones Nuvio's own self-host importer uses:
+// https://github.com/NuvioMedia/self-host/blob/main/scripts/import-account.sh
+const $ = (id) => document.getElementById(id);
+const LABELS = {
+  profiles: "Profiles", addons: "Add-ons", plugins: "Plugins", library_items: "Library",
+  watch_progress: "Continue watching", watched_items: "Watched", collections: "Collections",
+  profile_settings_blobs: "App settings", home_catalog_settings: "Home layout", provider_credentials: "API keys",
+};
+const isKeyProvider = (name) =>
+  ["tmdb", "mdblist", "animeskip", "introdb"].includes(name) || name.startsWith("debrid:");
+let file = null;
+
+async function call(server, key, path, token, body) {
+  let response;
+  try {
+    response = await fetch(server + path, {
+      method: "POST",
+      credentials: "omit",
+      headers: { apikey: key, "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}) },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    throw new Error("Could not reach the server. Check your connection. If it keeps failing, use nuvio_export.py from the same folder.");
+  }
+  const text = await response.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch { /* handled below */ }
+  if (!response.ok) {
+    throw new Error((data && (data.msg || data.error_description || data.message)) || "The server answered with error " + response.status + ".");
+  }
+  return data;
+}
+
+async function exportAccount({ server, key, email, password, includeKeys }, progress) {
+  progress("Signing in…");
+  const session = await call(server, key, "/auth/v1/token?grant_type=password", null, { email, password });
+  const token = session && session.access_token;
+  if (!token) throw new Error("The server did not sign you in.");
+  try {
+    progress("Reading your account…");
+    const backup = await call(server, key, "/rest/v1/rpc/sync_export_account_backup", token, {});
+    if (!backup || backup.format !== "nuvio_account_backup" || !backup.data) {
+      throw new Error("The server returned something that is not a Nuvio backup.");
+    }
+    if (includeKeys) {
+      progress("Reading your API keys…");
+      backup.provider_credentials = [];
+      const profiles = (backup.data.profiles || []).map((profile) => profile.profile_index);
+      for (const id of profiles.length ? profiles : [1]) {
+        const rows = await call(server, key, "/rest/v1/rpc/sync_pull_provider_credentials", token, { p_profile_id: id });
+        for (const row of rows || []) {
+          if (isKeyProvider(String(row.provider))) {
+            backup.provider_credentials.push({ profile_id: id, provider: row.provider, credential_json: row.credential_json });
+          }
+        }
+      }
+    }
+    return backup;
+  } finally {
+    // End only this session. Other devices stay signed in.
+    await call(server, key, "/auth/v1/logout?scope=local", token, {}).catch(() => {});
+  }
+}
+
+$("form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const message = $("message");
+  const show = (text, bad = false) => { message.textContent = text; message.className = bad ? "bad" : ""; };
+  $("submit").disabled = true;
+  $("result").hidden = true;
+  file = null;
+  try {
+    const server = $("server").value.trim().replace(/\/+$/, "");
+    if (!/^https:\/\/|^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(server)) {
+      throw new Error("The server address has to start with https://, so your password is encrypted on the way.");
+    }
+    const backup = await exportAccount({
+      server,
+      key: $("key").value.trim(),
+      email: $("email").value.trim(),
+      password: $("password").value,
+      includeKeys: $("keys").checked,
+    }, show);
+    $("password").value = "";
+    file = new Blob([JSON.stringify(backup)], { type: "application/json" });
+    const counts = { ...Object.fromEntries(Object.entries(backup.data).map(([name, rows]) => [name, rows.length])) };
+    if (backup.provider_credentials) counts.provider_credentials = backup.provider_credentials.length;
+    $("counts").replaceChildren(...Object.entries(LABELS).filter(([name]) => counts[name]).flatMap(([name, label]) => {
+      const term = document.createElement("dt");
+      const value = document.createElement("dd");
+      term.textContent = label;
+      value.textContent = counts[name];
+      return [term, value];
+    }));
+    show("");
+    $("result").hidden = false;
+    $("result").querySelector("h2").focus();
+  } catch (error) {
+    show(error.message, true);
+  } finally {
+    $("submit").disabled = false;
+  }
+});
+
+$("download").addEventListener("click", () => {
+  if (!file) return;
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(file);
+  link.download = "nuvio-backup-" + new Date().toISOString().slice(0, 10) + ".json";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+});
+</script>
+</body>
+</html>

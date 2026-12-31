@@ -531,6 +531,9 @@ kotlin {
                 implementation("androidx.media3:media3-effect:1.8.0")
                 implementation("androidx.annotation:annotation-experimental:1.3.1")
                 implementation(libs.mpv.android.lib)
+                implementation(libs.androidx.xr.compose)
+                implementation(libs.androidx.xr.scenecore)
+                implementation(libs.androidx.xr.runtime)
                 implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("lib-*.aar"))))
                 if (androidDistribution == "full") {
                     implementation(files("libs/quickjs-kt-android-1.0.5-nuvio.aar"))
@@ -546,6 +549,9 @@ kotlin {
                 implementation("androidx.work:work-testing:${libs.versions.androidx.work.get()}")
                 implementation("com.squareup.okhttp3:mockwebserver:5.3.2")
                 implementation("io.mockk:mockk:1.13.12")
+                implementation(libs.androidx.xr.composeTesting)
+                implementation(libs.androidx.xr.scenecoreTesting)
+                implementation(libs.androidx.xr.runtimeTesting)
             }
             if (androidDistribution == "full") {
                 kotlin.srcDir(project.file("src/androidFullHostTest/kotlin"))

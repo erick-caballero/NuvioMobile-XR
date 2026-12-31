@@ -373,6 +373,19 @@ object LibraryRepository {
         pushToServer(snapshot)
     }
 
+    /** Adds the titles of an exported account with the date they were saved on. Newer local ones win. */
+    internal fun importItems(items: List<LibraryItem>) {
+        ensureLoaded()
+        val savedAt = localState.snapshot().items.associate { (it.id to it.type) to it.savedAtEpochMs }
+        val changed = items
+            .filter { item -> savedAt[item.id to item.type].let { it == null || it < item.savedAtEpochMs } }
+            .fold<LibraryItem, LibraryLocalSnapshot?>(null) { _, item -> localState.upsert(item) }
+            ?: return
+        persist(changed)
+        publish()
+        pushToServer(changed)
+    }
+
     fun remove(id: String) {
         ensureLoaded()
         val removedType = if (AddonEventDispatcher.hasEnabledAddonFor(ADDON_LIBRARY_RESOURCE)) savedItem(id)?.type else null

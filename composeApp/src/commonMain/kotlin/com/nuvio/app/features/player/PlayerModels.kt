@@ -1,6 +1,7 @@
 package com.nuvio.app.features.player
 
 import androidx.compose.runtime.Composable
+import com.nuvio.app.core.xr.XrStereoPacking
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.player_ios_hardware_decoder_off
 import nuvio.composeapp.generated.resources.player_android_libmpv_output_gpu_desc
@@ -316,6 +317,8 @@ data class PlayerPlaybackSnapshot(
     val playbackSpeed: Float = 1f,
     val videoWidth: Int = 0,
     val videoHeight: Int = 0,
+    /** How the file says it carries 3D, or null when it says nothing. */
+    val stereoPacking: XrStereoPacking? = null,
 )
 
 data class PlayerNowPlayingInfo(

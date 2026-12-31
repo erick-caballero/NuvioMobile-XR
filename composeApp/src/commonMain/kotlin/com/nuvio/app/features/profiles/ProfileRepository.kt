@@ -299,6 +299,28 @@ object ProfileRepository {
         }
     }
 
+    /** Adds the profiles of an exported account to this device, replacing those with the same number. */
+    internal fun importLocalProfiles(imported: List<NuvioProfile>) {
+        check(AuthRepository.state.value.isAnonymous)
+        val merged = (_state.value.profiles.associateBy { it.profileIndex } + imported.associateBy { it.profileIndex })
+            .values.filter { it.profileIndex in 1..MAX_PROFILES }
+        applyPayloadsLocally(
+            merged.map { profile ->
+                ProfilePushPayload(
+                    profileIndex = profile.profileIndex,
+                    name = profile.name,
+                    avatarColorHex = profile.avatarColorHex,
+                    usesPrimaryAddons = profile.usesPrimaryAddons,
+                    usesPrimaryPlugins = profile.usesPrimaryPlugins,
+                    avatarId = profile.avatarId,
+                    avatarUrl = profile.avatarUrl,
+                    profileBackgroundId = profile.profileBackgroundId,
+                    profileBackgroundUrl = profile.profileBackgroundUrl,
+                )
+            },
+        )
+    }
+
     suspend fun updateProfile(
         profileIndex: Int,
         name: String,

@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,20 +24,26 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -52,8 +59,12 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.ui.NuvioLoadingIndicator
 import com.nuvio.app.core.ui.PlatformBackHandler
+import com.nuvio.app.core.ui.SurfaceEdge
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.core.ui.shimmer
+import com.nuvio.app.core.xr.LocalXrCapabilities
+import com.nuvio.app.core.xr.LocalXrSidePickerHost
+import com.nuvio.app.core.xr.PlatformSpatialDialog
 import com.nuvio.app.features.streams.ProviderFilterRow
 import com.nuvio.app.features.streams.StreamsUiState
 import com.nuvio.app.features.streams.rememberRefreshRotation
@@ -77,6 +88,54 @@ internal fun PlayerSidePanel(
     val slideDirection = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1 else -1
 
     PlatformBackHandler(enabled = visible, onBack = onDismiss)
+
+    if (LocalXrCapabilities.current.isSpatialUiEnabled) {
+        val sidePickerHost = LocalXrSidePickerHost.current
+        val pickerKey = remember { "xr-side-${Any().hashCode()}-${kotlin.random.Random.nextLong()}" }
+        val latestContent by rememberUpdatedState(content)
+        val latestOnDismiss by rememberUpdatedState(onDismiss)
+        if (sidePickerHost != null) {
+            DisposableEffect(sidePickerHost, pickerKey, visible) {
+                if (visible) {
+                    sidePickerHost.setPickerContent(
+                        key = pickerKey,
+                        onDismiss = { latestOnDismiss() },
+                        content = {
+                            Column(
+                                modifier = Modifier.fillMaxSize(),
+                                content = latestContent,
+                            )
+                        },
+                    )
+                } else {
+                    sidePickerHost.clearPickerContent(pickerKey)
+                }
+                onDispose {
+                    sidePickerHost.clearPickerContent(pickerKey)
+                }
+            }
+            return
+        }
+        if (visible) {
+            PlatformSpatialDialog(
+                onDismissRequest = onDismiss,
+                usePlatformDefaultWidth = false,
+            ) {
+                Surface(
+                    modifier = Modifier
+                        .widthIn(min = 420.dp, max = width.coerceAtLeast(480.dp))
+                        .heightIn(max = 680.dp),
+                    shape = RoundedCornerShape(24.dp),
+                    color = tokens.colors.surfaceElevated,
+                    contentColor = tokens.colors.textPrimary,
+                    border = BorderStroke(tokens.borders.thin, SurfaceEdge),
+                ) {
+                    Column(content = content)
+                }
+            }
+        }
+        return
+    }
 
     AnimatedVisibility(
         visible = visible,

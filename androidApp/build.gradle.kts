@@ -134,10 +134,9 @@ android {
     }
 
     buildTypes {
+        val minifyRequested = providers.gradleProperty("releaseMinifyEnabled").map(String::toBooleanStrict)
         getByName("release") {
-            val minifyRelease = providers.gradleProperty("releaseMinifyEnabled")
-                .map(String::toBooleanStrict)
-                .getOrElse(true)
+            val minifyRelease = minifyRequested.getOrElse(true)
             isMinifyEnabled = minifyRelease
             isShrinkResources = minifyRelease
             proguardFiles(
@@ -153,8 +152,10 @@ android {
             initWith(buildTypes.getByName("release"))
             signingConfig = signingConfigs.getByName("debug")
             isDebuggable = false
-            isMinifyEnabled = true
-            isShrinkResources = true
+            // R8 removes the callbacks that Android XR calls, so the app would crash on a headset when it opens.
+            val minifyBenchmark = minifyRequested.getOrElse(false)
+            isMinifyEnabled = minifyBenchmark
+            isShrinkResources = minifyBenchmark
             matchingFallbacks += "release"
         }
     }

@@ -99,6 +99,7 @@ import kotlin.math.roundToInt
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 import com.nuvio.app.core.i18n.localizedEpisodeTitle
+import com.nuvio.app.core.xr.LocalXrCapabilities
 
 // ---------------------------------------------------------------------------
 // Streams Screen
@@ -242,7 +243,32 @@ fun StreamsScreen(
     ) {
         val isTabletLayout = maxWidth >= 768.dp
 
-        if (isTabletLayout) {
+        val xrCaps = LocalXrCapabilities.current
+
+        if (isTabletLayout && xrCaps.isXrDevice) {
+            XrStreamsLayout(
+                isEpisode = isEpisode,
+                title = title,
+                logo = logo,
+                poster = poster,
+                background = background,
+                episodeThumbnail = episodeThumbnail,
+                seasonNumber = seasonNumber,
+                episodeNumber = episodeNumber,
+                episodeTitle = episodeTitle,
+                uiState = uiState,
+                debridEnabled = debridSettings.canResolvePlayableLinks,
+                appendInstantServiceToDefaultName = debridSettings.canResolvePlayableLinks && !debridSettings.hasCustomStreamFormatting,
+                resumePositionMs = effectiveResumePositionMs,
+                resumeProgressFraction = effectiveResumeProgressFraction,
+                onStreamSelected = { stream, positionMs, progressFraction ->
+                    onStreamSelected(stream, positionMs, progressFraction)
+                },
+                onStreamLongPress = { stream -> streamActionsTarget = stream },
+                onRefresh = reloadStreams,
+                floating = xrCaps.isSpatialUiEnabled,
+            )
+        } else if (isTabletLayout) {
             TabletStreamsLayout(
                 isEpisode = isEpisode,
                 title = title,
@@ -288,7 +314,8 @@ fun StreamsScreen(
             )
         }
 
-        Row(
+        // Full Space has one on the bar below the app.
+        if (!xrCaps.isSpatialUiEnabled) Row(
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .padding(LocalVerticalBarPadding.current)
@@ -304,7 +331,6 @@ fun StreamsScreen(
                 contentColor = MaterialTheme.colorScheme.onBackground,
             )
         }
-
 
         StreamActionsSheet(
             stream = streamActionsTarget,
@@ -934,7 +960,7 @@ private fun StreamSectionHeader(
         Text(
             text = addonName,
             style = MaterialTheme.typography.bodyMedium.copy(
-                fontSize = 14.sp,
+                fontSize = if (LocalXrCapabilities.current.isXrDevice) 19.sp else 14.sp,
                 fontWeight = FontWeight.Bold,
             ),
             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.9f),
@@ -959,7 +985,7 @@ private fun StreamSourceHeader(
         text = sourceName,
         modifier = modifier.padding(horizontal = 12.dp, vertical = 6.dp),
         style = MaterialTheme.typography.labelLarge.copy(
-            fontSize = 12.sp,
+            fontSize = if (LocalXrCapabilities.current.isXrDevice) 16.sp else 12.sp,
             fontWeight = FontWeight.SemiBold,
             letterSpacing = 0.2.sp,
         ),

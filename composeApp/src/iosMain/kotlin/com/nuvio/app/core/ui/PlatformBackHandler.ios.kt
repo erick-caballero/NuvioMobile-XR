@@ -7,3 +7,6 @@ actual fun PlatformBackHandler(
     enabled: Boolean,
     onBack: () -> Unit,
 ) = Unit
+
+@Composable
+actual fun rememberPlatformBack(): (() -> Unit)? = null

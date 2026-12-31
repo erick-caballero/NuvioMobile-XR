@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SwapHoriz
@@ -56,6 +57,8 @@ import com.nuvio.app.core.ui.AppIconResource
 import com.nuvio.app.core.ui.NuvioBackButton
 import com.nuvio.app.core.ui.appIconPainter
 import com.nuvio.app.core.ui.nuvioTypeScale
+import com.nuvio.app.core.xr.LocalXrCapabilities
+import com.nuvio.app.core.xr.LocalXrSpaceController
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
@@ -69,8 +72,20 @@ internal fun PlayerToolbar(
     partyActive: Boolean = false,
     onSwitchEngineClick: (() -> Unit)? = null,
 ) {
+    val xrCaps = LocalXrCapabilities.current
+    val xrSpaceController = LocalXrSpaceController.current
     Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Spacer(Modifier.weight(1f))
+        if (xrCaps.isXrDevice && !xrCaps.isSpatialUiEnabled && xrSpaceController != null) {
+            PlayerAction(
+                description = stringResource(Res.string.xr_enter_full_space),
+                icon = Icons.Rounded.OpenInFull,
+                onClick = {
+                    PlayerSettingsRepository.setXrAutoEnterFullSpaceOnPlayback(true)
+                    xrSpaceController.requestFullSpace()
+                },
+            )
+        }
         if (onSwitchEngineClick != null) {
             PlayerAction(
                 description = stringResource(Res.string.cd_switch_player_engine),

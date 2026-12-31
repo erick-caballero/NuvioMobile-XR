@@ -42,8 +42,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.nuvio.app.core.ui.SkeletonBlock
+import com.nuvio.app.core.xr.LocalXrCapabilities
+import com.nuvio.app.core.xr.XrGlass
+import com.nuvio.app.core.xr.xrGlassCard
 import com.nuvio.app.features.debrid.DebridProviders
 import com.nuvio.app.features.usenet.isLabelBadge
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 
 internal val LocalStreamHighlight = staticCompositionLocalOf<(StreamItem) -> String?> { { null } }
 
@@ -70,15 +75,18 @@ internal fun StreamCard(
     outlined: Boolean = false,
 ) {
     val partyLabel = if (isCurrent) null else LocalStreamHighlight.current(stream)
-    val cardShape = RoundedCornerShape(12.dp)
+    val cardShape = RoundedCornerShape(if (LocalXrCapabilities.current.isXrDevice) 28.dp else 12.dp)
     val badgeImages = stream.badges.filter { it.imageURL.isNotBlank() }
     val labelBadges = stream.badges.filter { it.isLabelBadge() }
     val hasBadges = badgeImages.isNotEmpty() || labelBadges.isNotEmpty() ||
         (showFileSizeBadges && stream.behaviorHints.videoSize != null)
+    // On a headset the card is glass, large enough to pick by looking at it, and leads with the quality.
+    val onHeadset = LocalXrCapabilities.current.isXrDevice
+    val interaction = remember { MutableInteractionSource() }
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 68.dp)
+            .heightIn(min = if (onHeadset) 100.dp else 68.dp)
             .shadow(
                 elevation = 2.dp,
                 shape = cardShape,
@@ -94,7 +102,9 @@ internal fun StreamCard(
                 },
             )
             .then(
-                if (isCurrent || outlined) {
+                if (onHeadset) {
+                    Modifier.xrGlassCard(cardShape, interaction, outlined = isCurrent || outlined)
+                } else if (isCurrent || outlined) {
                     Modifier.border(
                         width = 1.dp,
                         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.52f),
@@ -105,13 +115,19 @@ internal fun StreamCard(
                 },
             )
             .combinedClickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
                 enabled = enabled,
                 onClick = onClick,
                 onLongClick = onLongClick,
             )
-            .padding(14.dp),
+            .padding(if (onHeadset) 18.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (onHeadset) {
+            XrQualityTile(stream.qualityLabel(), Modifier.size(width = 88.dp, height = 64.dp))
+            Spacer(modifier = Modifier.width(18.dp))
+        }
         Column(modifier = Modifier.weight(1f)) {
             if (hasBadges && badgePlacement == StreamBadgePlacement.TOP) {
                 StreamCardBadgeRow(
@@ -150,10 +166,10 @@ internal fun StreamCard(
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall.copy(
-                        fontSize = 12.sp,
-                        lineHeight = 18.sp,
+                        fontSize = if (onHeadset) 15.sp else 12.sp,
+                        lineHeight = if (onHeadset) 21.sp else 18.sp,
                     ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (onHeadset) XrGlass.SecondaryContentColor else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
 
@@ -178,7 +194,7 @@ internal fun StreamCard(
                         model = stream.addonLogo,
                         contentDescription = stream.addonName,
                         modifier = Modifier
-                            .size(28.dp)
+                            .size(if (onHeadset) 40.dp else 28.dp)
                             .clip(RoundedCornerShape(6.dp)),
                         contentScale = ContentScale.Fit,
                     )
@@ -186,7 +202,7 @@ internal fun StreamCard(
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = stream.usenetLabel ?: stream.addonName,
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = if (onHeadset) 13.sp else 10.sp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -243,10 +259,11 @@ private fun StreamNameWithInstantService(
     appendInstantServiceToDefaultName: Boolean,
     trailingContent: @Composable RowScope.() -> Unit = {},
 ) {
+    val onHeadset = LocalXrCapabilities.current.isXrDevice
     val nameStyle = MaterialTheme.typography.bodyMedium.copy(
-        fontSize = 14.sp,
+        fontSize = if (onHeadset) 19.sp else 14.sp,
         fontWeight = FontWeight.Bold,
-        lineHeight = 20.sp,
+        lineHeight = if (onHeadset) 25.sp else 20.sp,
         letterSpacing = 0.sp,
     )
     val instantLabel = if (appendInstantServiceToDefaultName) {

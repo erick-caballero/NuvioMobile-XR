@@ -30,9 +30,11 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 
 private const val PROVIDER_CREDENTIAL_PUSH_DEBOUNCE_MS = 500L
@@ -118,6 +120,19 @@ object ProviderCredentialSync {
             log.e(error) { "Provider credential sync failed for profile $profileId" }
             throw error
         }
+    }
+
+    /** Fills in the API keys of an exported account. Keys it doesn't have are kept. Returns how many it had. */
+    internal fun importCredentials(rows: List<SupabaseProviderCredential>): Int {
+        ensureRepositoriesLoaded()
+        val local = currentSnapshot(ProfileRepository.activeProfileId)
+        val imported = local.values.mapNotNull { known ->
+            val row = rows.lastOrNull { it.provider.equals(known.provider, ignoreCase = true) } ?: return@mapNotNull null
+            val value = (row.credentialJson[known.field] as? JsonPrimitive)?.contentOrNull?.trim()
+            if (value.isNullOrEmpty()) null else known.copy(value = value)
+        }
+        imported.forEach(::applyCredential)
+        return imported.size
     }
 
     private suspend fun pushSnapshot(snapshot: ProviderCredentialSnapshot) {
@@ -222,25 +237,29 @@ object ProviderCredentialSync {
     ) {
         snapshot.values.forEach { credential ->
             requireCurrentScope(expectedScope)
-            when {
-                credential.provider.startsWith("debrid:") -> {
-                    DebridSettingsRepository.setProviderApiKey(
-                        credential.provider.substringAfter("debrid:"),
-                        credential.value,
-                    )
-                }
-                credential.provider == ProviderCredentialIds.TMDB -> {
-                    TmdbSettingsRepository.setApiKey(credential.value)
-                }
-                credential.provider == ProviderCredentialIds.MDBLIST -> {
-                    MdbListSettingsRepository.setApiKey(credential.value)
-                }
-                credential.provider == ProviderCredentialIds.ANIMESKIP -> {
-                    PlayerSettingsRepository.setAnimeSkipClientId(credential.value)
-                }
-                credential.provider == ProviderCredentialIds.INTRODB -> {
-                    PlayerSettingsRepository.setIntroDbApiKey(credential.value)
-                }
+            applyCredential(credential)
+        }
+    }
+
+    private fun applyCredential(credential: ProviderCredentialValue) {
+        when {
+            credential.provider.startsWith("debrid:") -> {
+                DebridSettingsRepository.setProviderApiKey(
+                    credential.provider.substringAfter("debrid:"),
+                    credential.value,
+                )
+            }
+            credential.provider == ProviderCredentialIds.TMDB -> {
+                TmdbSettingsRepository.setApiKey(credential.value)
+            }
+            credential.provider == ProviderCredentialIds.MDBLIST -> {
+                MdbListSettingsRepository.setApiKey(credential.value)
+            }
+            credential.provider == ProviderCredentialIds.ANIMESKIP -> {
+                PlayerSettingsRepository.setAnimeSkipClientId(credential.value)
+            }
+            credential.provider == ProviderCredentialIds.INTRODB -> {
+                PlayerSettingsRepository.setIntroDbApiKey(credential.value)
             }
         }
     }

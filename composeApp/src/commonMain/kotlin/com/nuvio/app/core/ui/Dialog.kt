@@ -34,7 +34,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import com.nuvio.app.core.xr.LocalXrCapabilities
+import com.nuvio.app.core.xr.PlatformSpatialDialog
 
 enum class DialogButtonStyle {
     Primary,
@@ -53,11 +56,16 @@ fun DialogSurface(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val tokens = MaterialTheme.nuvio
-    BasicAlertDialog(onDismissRequest = onDismissRequest, properties = properties) {
+    val isXrSpatial = LocalXrCapabilities.current.isSpatialUiEnabled
+    val dialogBody: @Composable () -> Unit = {
         Surface(
-            modifier = modifier
-                .fillMaxWidth()
-                .widthIn(max = tokens.components.dialogMaxWidth),
+            modifier = if (isXrSpatial) {
+                // The limit has to come first. A floating dialog has no window to fill, so filling
+                // the width before limiting it stretches the dialog across the room.
+                modifier.widthIn(min = 360.dp, max = 560.dp).fillMaxWidth()
+            } else {
+                modifier.fillMaxWidth().widthIn(max = tokens.components.dialogMaxWidth)
+            },
             shape = tokens.shapes.dialog,
             color = tokens.colors.surfaceDialog,
             contentColor = tokens.colors.textPrimary,
@@ -84,6 +92,17 @@ fun DialogSurface(
                 content()
             }
         }
+    }
+    if (isXrSpatial) {
+        PlatformSpatialDialog(
+            onDismissRequest = onDismissRequest,
+            dismissOnBackPress = properties.dismissOnBackPress,
+            dismissOnClickOutside = properties.dismissOnClickOutside,
+            usePlatformDefaultWidth = false,
+            content = dialogBody,
+        )
+    } else {
+        BasicAlertDialog(onDismissRequest = onDismissRequest, properties = properties, content = dialogBody)
     }
 }
 
@@ -132,6 +151,7 @@ fun DialogButton(
     loading: Boolean = false,
 ) {
     val tokens = MaterialTheme.nuvio
+    val isXrSpatial = LocalXrCapabilities.current.isSpatialUiEnabled
     val containerColor = when (style) {
         DialogButtonStyle.Primary -> tokens.colors.accent
         DialogButtonStyle.Secondary -> tokens.colors.textPrimary.copy(alpha = tokens.opacity.hover)
@@ -140,7 +160,7 @@ fun DialogButton(
     val contentColor = if (style == DialogButtonStyle.Secondary) tokens.colors.textPrimary else tokens.colors.onAccent
     Button(
         onClick = onClick,
-        modifier = modifier.heightIn(min = NuvioTokens.Space.s48),
+        modifier = modifier.heightIn(min = if (isXrSpatial) 52.dp else NuvioTokens.Space.s48),
         enabled = enabled && !loading,
         shape = tokens.shapes.button,
         colors = ButtonDefaults.buttonColors(
@@ -179,9 +199,11 @@ fun DialogOption(
     leading: (@Composable () -> Unit)? = null,
 ) {
     val tokens = MaterialTheme.nuvio
+    val isXrSpatial = LocalXrCapabilities.current.isSpatialUiEnabled
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .then(if (isXrSpatial) Modifier.heightIn(min = 56.dp) else Modifier)
             .clip(tokens.shapes.compactCard)
             .background(
                 if (selected) {

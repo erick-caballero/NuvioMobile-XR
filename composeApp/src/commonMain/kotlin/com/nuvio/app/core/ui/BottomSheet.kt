@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -31,6 +32,9 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.nuvio.app.core.xr.LocalXrCapabilities
+import com.nuvio.app.core.xr.PlatformSpatialDialog
 
 private val SheetShape = RoundedCornerShape(NuvioTokens.Space.s28)
 
@@ -46,6 +50,7 @@ fun NuvioModalBottomSheet(
     fullHeight: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val isXrSpatial = LocalXrCapabilities.current.isSpatialUiEnabled
     if (usesNativeNuvioBottomSheet) {
         NuvioNativeModalBottomSheet(
             onDismissRequest = onDismissRequest,
@@ -56,6 +61,25 @@ fun NuvioModalBottomSheet(
             fullHeight = fullHeight,
             content = content,
         )
+    } else if (isXrSpatial) {
+        val tokens = MaterialTheme.nuvio
+        PlatformSpatialDialog(
+            onDismissRequest = onDismissRequest,
+            usePlatformDefaultWidth = false,
+        ) {
+            CompositionLocalProvider(LocalBottomInsetsConsumed provides true) {
+                Column(
+                    modifier = modifier
+                        .widthIn(min = 400.dp, max = 560.dp)
+                        .heightIn(max = 720.dp)
+                        .clip(SheetShape)
+                        .background(containerColor)
+                        .border(tokens.borders.thin, SurfaceEdge, SheetShape)
+                        .padding(vertical = NuvioTokens.Space.s12),
+                    content = content,
+                )
+            }
+        }
     } else {
         val tokens = MaterialTheme.nuvio
         ModalBottomSheet(
@@ -107,11 +131,12 @@ fun NuvioBottomSheetActionRow(
     trailingContent: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val tokens = MaterialTheme.nuvio
+    val isXrSpatial = LocalXrCapabilities.current.isSpatialUiEnabled
     Row(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = NuvioTokens.Space.s8)
-            .heightIn(min = NuvioTokens.Space.s56)
+            .heightIn(min = if (isXrSpatial) 60.dp else NuvioTokens.Space.s56)
             .clip(tokens.shapes.compactCard)
             .background(if (selected) tokens.colors.accent.copy(alpha = tokens.opacity.hover) else Color.Transparent)
             .clickable(onClick = onClick)
