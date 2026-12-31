@@ -2697,4 +2697,51 @@
     </plurals>
     <string name="player_android_libmpv_output_gpu_next_desc">Modern libmpv renderer with higher quality processing.</string>
     <string name="player_android_libmpv_output_gpu_desc">Compatibility renderer for devices that have issues with GPU next.</string>
+    <!-- Android XR -->
+    <string name="xr_section_title">ANDROID XR</string>
+    <string name="xr_full_space">Full Space</string>
+    <string name="xr_home_space">Home Space</string>
+    <string name="xr_enter_full_space">Enter Full Space</string>
+    <string name="xr_exit_full_space">Exit to Home Space</string>
+    <string name="xr_auto_full_space_title">Auto-enter Full Space on playback</string>
+    <string name="xr_auto_full_space_desc">Switch Android XR headsets into Full Space cinema mode when starting video playback.</string>
+    <string name="xr_default_stereo_title">Default 3D playback mode</string>
+    <string name="xr_stereo_mode_auto">Auto-detect</string>
+    <string name="xr_stereo_mode_auto_desc">Detect Half/Full SBS, Top-Bottom, and MV-HEVC from stream metadata.</string>
+    <string name="xr_stereo_mode_mono">2D (Mono)</string>
+    <string name="xr_stereo_mode_mono_desc">Render the stream as a flat 2D cinema screen.</string>
+    <string name="xr_stereo_mode_hsbs">3D Half Side-by-Side (H-SBS)</string>
+    <string name="xr_stereo_mode_hsbs_desc">Left and right views packed side-by-side at half width.</string>
+    <string name="xr_stereo_mode_fsbs">3D Full Side-by-Side (F-SBS)</string>
+    <string name="xr_stereo_mode_fsbs_desc">Full-resolution side-by-side frames (halved display aspect ratio).</string>
+    <string name="xr_stereo_mode_htb">3D Half Top-Bottom (H-TB)</string>
+    <string name="xr_stereo_mode_htb_desc">Left and right views stacked vertically at half height.</string>
+    <string name="xr_stereo_mode_ftb">3D Full Top-Bottom (F-TB)</string>
+    <string name="xr_stereo_mode_ftb_desc">Full-resolution stacked frames (doubled display aspect ratio).</string>
+    <string name="xr_stereo_mode_mvhevc">MV-HEVC / Spatial 3D</string>
+    <string name="xr_stereo_mode_mvhevc_desc">Multiview HEVC stereoscopic playback when supported by the XR runtime.</string>
+    <string name="xr_theater_mode_title">Theater focus mode</string>
+    <string name="xr_theater_mode_passthrough">Passthrough</string>
+    <string name="xr_theater_mode_passthrough_desc">Keep your real surroundings fully visible.</string>
+    <string name="xr_theater_mode_dimmed">Dimmed Theater</string>
+    <string name="xr_theater_mode_dimmed_desc">Subtly dim passthrough around the screen for cinema focus.</string>
+    <string name="xr_theater_mode_dark">Cinema Dark</string>
+    <string name="xr_theater_mode_dark_desc">Fade out passthrough into a dark cinema void.</string>
+    <string name="xr_screen_size_title">Cinema screen size</string>
+    <string name="xr_screen_size_compact">Compact</string>
+    <string name="xr_screen_size_standard">Standard</string>
+    <string name="xr_screen_size_cinema">Cinema</string>
+    <string name="xr_screen_size_imax">IMAX</string>
+    <string name="xr_spatial_audio_title">Screen-anchored spatial audio</string>
+    <string name="xr_spatial_audio_desc">Keep multichannel and stereo sound anchored to the cinema screen in Full Space.</string>
+    <string name="xr_cinema_settings_title">XR Cinema &amp; 3D</string>
+    <string name="xr_detected_format">Detected: %1$s</string>
+    <string name="xr_libmpv_3d_hint">Stereoscopic 3D requires ExoPlayer. Switch engine for native 3D playback.</string>
+    <string name="xr_switch_to_exoplayer">Switch to ExoPlayer</string>
+    <string name="xr_cd_spatial_audio_on">Spatial audio enabled</string>
+    <string name="xr_cd_spatial_audio_off">Spatial audio disabled</string>
+    <string name="xr_cd_theater_mode">Cycle theater focus mode</string>
+    <string name="xr_cd_screen_size">Cycle cinema screen size</string>
+    <string name="xr_cd_3d_settings">Open 3D and XR cinema settings</string>
 </resources>
+

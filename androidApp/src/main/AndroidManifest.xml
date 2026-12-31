@@ -11,6 +11,12 @@
     <uses-feature
         android:name="android.hardware.wifi"
         android:required="false" />
+    <uses-feature
+        android:name="android.software.xr.api.spatial"
+        android:required="false" />
+    <uses-feature
+        android:name="android.software.xr.api.openxr"
+        android:required="false" />
 
     <application
         android:name="com.nuvio.app.NuvioApplication"
@@ -25,6 +31,9 @@
         android:localeConfig="@xml/locale_config"
         android:supportsRtl="true"
         android:theme="@style/Theme.Nuvio">
+        <property
+            android:name="android.window.PROPERTY_XR_ACTIVITY_START_MODE"
+            android:value="XR_ACTIVITY_START_MODE_HOME_SPACE" />
         <meta-data
             android:name="io.sentry.auto-init"
             android:value="false" />

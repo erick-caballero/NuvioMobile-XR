@@ -65,6 +65,7 @@ import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.audio.AudioRendererEventListener
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioTrackProvider
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -79,6 +80,14 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
 import androidx.media3.ui.CaptionStyleCompat
+import androidx.xr.compose.platform.LocalSession
+import androidx.xr.scenecore.Entity
+import androidx.xr.scenecore.PointSourceParams
+import androidx.xr.scenecore.SpatialAudioTrackBuilder
+import androidx.xr.scenecore.SurfaceEntity
+import androidx.xr.scenecore.scene
+import com.nuvio.app.core.xr.LocalXrCapabilities
+import com.nuvio.app.features.player.xr.LocalXrPlaybackBridge
 import com.nuvio.app.features.audiosync.AudioSyncFallback
 import com.nuvio.app.features.audiosync.AudioSyncSettings
 import com.nuvio.app.features.audiosync.AudioSyncTaps
@@ -323,6 +332,19 @@ private fun ExoPlayerSurface(
     val latestExternalSubtitleMimeType = rememberUpdatedState(selectedExternalSubtitleMimeType)
     val latestLibassRenderMode = rememberUpdatedState(libassRenderMode)
     val latestTunnelingEnabled = rememberUpdatedState(playerSettings.tunnelingEnabled)
+    val xrBridge = LocalXrPlaybackBridge.current
+    val xrCaps = LocalXrCapabilities.current
+    val xrSession = if (xrCaps.isXrDevice) LocalSession.current else null
+    val latestXrBridge = rememberUpdatedState(xrBridge)
+    val latestXrSession = rememberUpdatedState(xrSession)
+    val latestXrSpatialAudioActive = rememberUpdatedState(
+        xrBridge?.spatialAudioEnabled == true && xrCaps.isSpatialAudioEnabled,
+    )
+    val isXrCinemaActive = xrBridge?.isCinemaActive == true
+    val xrExternalSurface = xrBridge?.externalSurface
+    val currentPlayerRef = remember { AtomicReference<ExoPlayer?>(null) }
+    var xrSubtitleViewRef by remember { mutableStateOf<SubtitleView?>(null) }
+    var latestExoCues by remember(playerSourceKey) { mutableStateOf<List<Cue>>(emptyList()) }
     var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
     var videoAspectRatio by remember(playerSourceKey) { mutableStateOf(0f) }
     val latestVideoAspectRatio = rememberUpdatedState(videoAspectRatio)
@@ -483,8 +505,10 @@ private fun ExoPlayerSurface(
     ) {
         applyExoPlayerNativeMemory(playerSettings.exoNativeMemoryEnabled)
         // Bluetooth headphones and speakers are stereo: decode audio with FFmpeg and mix surround
-        // down to a clean 2.0, so dialogue keeps its level against music and effects.
-        val bluetoothOutput = context.isMediaOutputBluetooth()
+        // down to a clean 2.0, so dialogue keeps its level against music and effects. On Android XR
+        // with spatial audio active, keep multichannel audio intact for the XR spatializer.
+        val skipBluetoothDownmixForXr = xrCaps.isXrDevice && xrBridge?.spatialAudioEnabled == true
+        val bluetoothOutput = context.isMediaOutputBluetooth() && !skipBluetoothDownmixForXr
         val audioDownmix = when {
             bluetoothOutput -> FfmpegAudioDownmix(
                 channels = AudioOutputChannels.CHANNELS_2_0,
@@ -497,6 +521,15 @@ private fun ExoPlayerSurface(
             else -> null
         }
         Log.i(TAG, "Audio downmix: ${audioDownmix?.channels?.settingValue ?: "off"} (bluetooth=$bluetoothOutput)")
+        val xrAudioTrackProvider = if (xrBridge != null) {
+            XrSpatialAudioTrackProvider(
+                sessionProvider = { latestXrSession.value },
+                anchorEntityProvider = { latestXrBridge.value?.spatialAudioAnchorEntity },
+                spatialAudioEnabledProvider = { latestXrSpatialAudioActive.value },
+            )
+        } else {
+            null
+        }
         val renderersFactory = SubtitleOffsetRenderersFactory(
             context = context,
             subtitleDelayUsProvider = { latestSubtitleDelayMs.value.toLong() * 1_000L },
@@ -513,7 +546,7 @@ private fun ExoPlayerSurface(
             shouldStripSdhProvider = { currentSubtitleStyle.stripSdh },
             rtlSession = builtInRtlSession,
             presentCues = { cues ->
-                val format = playerViewRef?.player?.currentTracks?.groups
+                val format = (currentPlayerRef.get()?.currentTracks ?: playerViewRef?.player?.currentTracks)?.groups
                     ?.firstOrNull { it.type == C.TRACK_TYPE_TEXT && it.isSelected }
                     ?.getTrackFormat(0)
                 if (sidecarControllerRef?.isSidecarActive() == true) emptyList()
@@ -522,6 +555,7 @@ private fun ExoPlayerSurface(
             videoBoundsFractionProvider = {
                 playerViewRef?.videoBoundsFraction(latestVideoAspectRatio.value)
             },
+            audioTrackProvider = xrAudioTrackProvider,
         )
             .setExtensionRendererMode(effectiveDecoderPriority)
             .setEnableDecoderFallback(true)
@@ -572,7 +606,10 @@ private fun ExoPlayerSurface(
         // Audio focus is handled by PlayerAudioFocus, so a denied request (e.g. during a call)
         // doesn't stop playback.
         val playerBuilder = ExoPlayer.Builder(context)
-            .setAudioAttributes(playbackAudioAttributes, false)
+            .setAudioAttributes(
+                buildPlaybackAudioAttributes(spatialize = xrBridge?.spatialAudioEnabled != false),
+                false,
+            )
             .setTrackSelector(trackSelector)
             .setLoadControl(loadControl)
 
@@ -631,6 +668,7 @@ private fun ExoPlayerSurface(
             hasActiveSubtitle = false,
             useCustomSubtitles = false,
         )
+        currentPlayerRef.set(player)
         player
     }
 
@@ -1049,6 +1087,13 @@ private fun ExoPlayerSurface(
                 dispatchExoPlayerSnapshot()
             }
 
+            override fun onCues(cueGroup: CueGroup) {
+                latestExoCues = cueGroup.cues
+                if (latestXrBridge.value?.isCinemaActive == true && sidecarController.isSidecarActive() == false) {
+                    xrSubtitleViewRef?.setCues(cueGroup.cues)
+                }
+            }
+
         }
         exoPlayer.addListener(listener)
         val usenetStartupListener = object : AnalyticsListener {
@@ -1403,8 +1448,11 @@ private fun ExoPlayerSurface(
                 override fun applySubtitleStyle(style: SubtitleStyleState) {
                     currentSubtitleStyle = style
                     exoPlayer.getAssHandlerCompat()?.applyAssFontScaleCompat(style.assScale.toFloat())
-                    playerViewRef?.subtitleView?.setCues(subtitlePresenter.refresh())
+                    val refreshed = subtitlePresenter.refresh()
+                    playerViewRef?.subtitleView?.setCues(refreshed)
+                    xrSubtitleViewRef?.setCues(refreshed)
                     playerViewRef?.applySubtitleStyle(style, pipVideoHeightPx)
+                    xrSubtitleViewRef?.applyNuvioSubtitleStyle(style, null)
                 }
 
                 override fun applySubtitlePreferences(
@@ -1486,58 +1534,154 @@ private fun ExoPlayerSurface(
         }
     }
 
-    Box(modifier = modifier) {
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            factory = { viewContext ->
-                PlayerView(viewContext).apply {
-                    useController = useNativeController
-                    layoutParams = android.view.ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT)
-                    player = exoPlayer
-                    keepScreenOn = exoPlayer.shouldKeepPlayerScreenOn()
-                    this.resizeMode = resizeMode.toExoResizeMode()
-                    setShutterBackgroundColor(android.graphics.Color.BLACK)
-                    playerViewRef = this
-                    sidecarController.bindSubtitleView(this.subtitleView)
-                    subtitleView?.addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
-                        val inPip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
-                            context.findActivity()?.isInPictureInPictureMode == true
-                        val size = IntSize(
-                            view.width - view.paddingLeft - view.paddingRight,
-                            view.height - view.paddingTop - view.paddingBottom,
+    LaunchedEffect(exoPlayer, xrBridge?.spatialAudioEnabled, xrCaps.isSpatialAudioEnabled) {
+        if (xrBridge != null && xrCaps.isXrDevice) {
+            exoPlayer.setAudioAttributes(
+                buildPlaybackAudioAttributes(spatialize = xrBridge.spatialAudioEnabled),
+                false,
+            )
+        }
+    }
+
+    DisposableEffect(exoPlayer, isXrCinemaActive, xrExternalSurface) {
+        if (isXrCinemaActive) {
+            playerViewRef?.player = null
+            if (xrExternalSurface != null) {
+                exoPlayer.setVideoSurface(xrExternalSurface)
+            }
+            onDispose {
+                if (xrExternalSurface != null) {
+                    exoPlayer.clearVideoSurface(xrExternalSurface)
+                }
+            }
+        } else {
+            playerViewRef?.player = exoPlayer
+            playerViewRef?.subtitleView?.let(sidecarController::bindSubtitleView)
+            onDispose {}
+        }
+    }
+
+    DisposableEffect(
+        xrBridge,
+        isXrCinemaActive,
+        exoPlayer,
+        useLibass,
+        libassRenderMode,
+        playerSettings.tunnelingEnabled,
+    ) {
+        if (xrBridge != null && isXrCinemaActive) {
+            xrBridge.subtitleOverlayContent = {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    AndroidView(
+                        modifier = Modifier.fillMaxSize(),
+                        factory = { ctx ->
+                            SubtitleView(ctx).apply {
+                                setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                                applyNuvioSubtitleStyle(currentSubtitleStyle, null)
+                                xrSubtitleViewRef = this
+                                sidecarController.bindSubtitleView(this)
+                                if (sidecarController.isSidecarActive() == false) {
+                                    setCues(latestExoCues)
+                                }
+                            }
+                        },
+                        update = { view ->
+                            view.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                            view.applyNuvioSubtitleStyle(currentSubtitleStyle, null)
+                            xrSubtitleViewRef = view
+                            sidecarController.bindSubtitleView(view)
+                            if (sidecarController.isSidecarActive() == false) {
+                                view.setCues(latestExoCues)
+                            }
+                        },
+                    )
+                    val assHandler = exoPlayer.getAssHandlerCompat()
+                    if (
+                        useLibass &&
+                        (libassRenderMode == "OVERLAY" || playerSettings.tunnelingEnabled) &&
+                        assHandler != null
+                    ) {
+                        AndroidView(
+                            modifier = Modifier.fillMaxSize(),
+                            factory = { ctx ->
+                                AssSubtitleSurfaceView(ctx, assHandler).also { assView ->
+                                    assHandler.videoFrameCallback = { pts, releaseNs ->
+                                        assView.requestRender(pts, releaseNs)
+                                    }
+                                }
+                            },
+                            onRelease = {
+                                assHandler.videoFrameCallback = null
+                            },
                         )
-                        if (!inPip && size.width > 0 && size.height > 0) playerSizeOutsidePip = size
                     }
-                    syncLibassOverlay(
+                    StyledSubtitleOverlay(subtitlePresenter.cues, currentSubtitleStyle)
+                }
+            }
+        }
+        onDispose {
+            if (isXrCinemaActive) {
+                exoPlayer.getAssHandlerCompat()?.videoFrameCallback = null
+            }
+            xrBridge?.subtitleOverlayContent = null
+            xrSubtitleViewRef = null
+        }
+    }
+
+    Box(modifier = modifier) {
+        if (!isXrCinemaActive) {
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { viewContext ->
+                    PlayerView(viewContext).apply {
+                        useController = useNativeController
+                        layoutParams = android.view.ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT)
+                        player = exoPlayer
+                        keepScreenOn = exoPlayer.shouldKeepPlayerScreenOn()
+                        this.resizeMode = resizeMode.toExoResizeMode()
+                        setShutterBackgroundColor(android.graphics.Color.BLACK)
+                        playerViewRef = this
+                        sidecarController.bindSubtitleView(this.subtitleView)
+                        subtitleView?.addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
+                            val inPip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
+                                context.findActivity()?.isInPictureInPictureMode == true
+                            val size = IntSize(
+                                view.width - view.paddingLeft - view.paddingRight,
+                                view.height - view.paddingTop - view.paddingBottom,
+                            )
+                            if (!inPip && size.width > 0 && size.height > 0) playerSizeOutsidePip = size
+                        }
+                        syncLibassOverlay(
+                            player = exoPlayer,
+                            enabled = useLibass,
+                            renderMode = libassRenderMode,
+                            tunnelingEnabled = playerSettings.tunnelingEnabled,
+                        )
+                        if (subtitleStyleGuard.shouldApply(this, currentSubtitleStyle, pipVideoHeightPx)) {
+                            applySubtitleStyle(currentSubtitleStyle, pipVideoHeightPx)
+                        }
+                    }
+                },
+                update = { playerView ->
+                    playerView.player = exoPlayer
+                    playerView.useController = useNativeController
+                    playerView.resizeMode = resizeMode.toExoResizeMode()
+                    playerViewRef = playerView
+                    sidecarController.bindSubtitleView(playerView.subtitleView)
+                    syncPlayerViewKeepScreenOn()
+                    playerView.syncLibassOverlay(
                         player = exoPlayer,
                         enabled = useLibass,
                         renderMode = libassRenderMode,
                         tunnelingEnabled = playerSettings.tunnelingEnabled,
                     )
-                    if (subtitleStyleGuard.shouldApply(this, currentSubtitleStyle, pipVideoHeightPx)) {
-                        applySubtitleStyle(currentSubtitleStyle, pipVideoHeightPx)
+                    if (subtitleStyleGuard.shouldApply(playerView, currentSubtitleStyle, pipVideoHeightPx)) {
+                        playerView.applySubtitleStyle(currentSubtitleStyle, pipVideoHeightPx)
                     }
-                }
-            },
-            update = { playerView ->
-                playerView.player = exoPlayer
-                playerView.useController = useNativeController
-                playerView.resizeMode = resizeMode.toExoResizeMode()
-                playerViewRef = playerView
-                sidecarController.bindSubtitleView(playerView.subtitleView)
-                syncPlayerViewKeepScreenOn()
-                playerView.syncLibassOverlay(
-                    player = exoPlayer,
-                    enabled = useLibass,
-                    renderMode = libassRenderMode,
-                    tunnelingEnabled = playerSettings.tunnelingEnabled,
-                )
-                if (subtitleStyleGuard.shouldApply(playerView, currentSubtitleStyle, pipVideoHeightPx)) {
-                    playerView.applySubtitleStyle(currentSubtitleStyle, pipVideoHeightPx)
-                }
-            },
-        )
-        StyledSubtitleOverlay(subtitlePresenter.cues, currentSubtitleStyle)
+                },
+            )
+            StyledSubtitleOverlay(subtitlePresenter.cues, currentSubtitleStyle)
+        }
     }
 }
 
@@ -3278,35 +3422,37 @@ private fun PlayerView.applySubtitleStyle(style: SubtitleStyleState, pipVideoHei
     findViewById<android.widget.FrameLayout>(R.id.libass_overlay_container_gl)
         ?.findAssOverlayChild()
         ?.invalidateSubtitles()
-    subtitleView?.apply {
-        val baseBottomPaddingFraction = SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION * 2f / 3f
-        val offsetFraction = (style.bottomOffset / 1000f).coerceIn(0f, 0.2f)
-        val bottomPaddingFraction = (baseBottomPaddingFraction + offsetFraction).coerceIn(0f, 0.4f)
+    subtitleView?.applyNuvioSubtitleStyle(style, pipVideoHeightPx)
+}
 
-        setApplyEmbeddedStyles(false)
-        setApplyEmbeddedFontSizes(false)
-        setBottomPaddingFraction(bottomPaddingFraction)
-        setStyle(
-            CaptionStyleCompat(
-                style.textColor.toArgb(),
-                style.backgroundColor.toArgb(),
-                android.graphics.Color.TRANSPARENT,
-                if (style.outlineEnabled) CaptionStyleCompat.EDGE_TYPE_OUTLINE else CaptionStyleCompat.EDGE_TYPE_NONE,
-                style.outlineColor.toArgb(),
-                if (style.bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT,
-            )
+private fun SubtitleView.applyNuvioSubtitleStyle(style: SubtitleStyleState, pipVideoHeightPx: Float? = null) {
+    val baseBottomPaddingFraction = SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION * 2f / 3f
+    val offsetFraction = (style.bottomOffset / 1000f).coerceIn(0f, 0.2f)
+    val bottomPaddingFraction = (baseBottomPaddingFraction + offsetFraction).coerceIn(0f, 0.4f)
+
+    setApplyEmbeddedStyles(false)
+    setApplyEmbeddedFontSizes(false)
+    setBottomPaddingFraction(bottomPaddingFraction)
+    setStyle(
+        CaptionStyleCompat(
+            style.textColor.toArgb(),
+            style.backgroundColor.toArgb(),
+            android.graphics.Color.TRANSPARENT,
+            if (style.outlineEnabled) CaptionStyleCompat.EDGE_TYPE_OUTLINE else CaptionStyleCompat.EDGE_TYPE_NONE,
+            style.outlineColor.toArgb(),
+            if (style.bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT,
         )
-        val fontSizeSp = style.fontSizeSp.toFloat()
-        when {
-            pipVideoHeightPx == null -> setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, fontSizeSp)
-            // The PiP window matches the video, so a fraction of its height follows window resizes.
-            pipVideoHeightPx > 0f -> setFractionalTextSize(
-                TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, fontSizeSp, resources.displayMetrics) /
-                    pipVideoHeightPx,
-            )
-            // Full-screen size unknown: fall back to a fixed PiP scale.
-            else -> setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, fontSizeSp * PIP_FALLBACK_SUBTITLE_SCALE)
-        }
+    )
+    val fontSizeSp = style.fontSizeSp.toFloat()
+    when {
+        pipVideoHeightPx == null -> setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, fontSizeSp)
+        // The PiP window matches the video, so a fraction of its height follows window resizes.
+        pipVideoHeightPx > 0f -> setFractionalTextSize(
+            TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, fontSizeSp, resources.displayMetrics) /
+                pipVideoHeightPx,
+        )
+        // Full-screen size unknown: fall back to a fixed PiP scale.
+        else -> setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, fontSizeSp * PIP_FALLBACK_SUBTITLE_SCALE)
     }
 }
 
@@ -3572,6 +3718,35 @@ private data class FfmpegAudioDownmix(
 )
 
 @androidx.annotation.OptIn(UnstableApi::class)
+private class XrSpatialAudioTrackProvider(
+    private val sessionProvider: () -> androidx.xr.runtime.Session?,
+    private val anchorEntityProvider: () -> Entity?,
+    private val spatialAudioEnabledProvider: () -> Boolean,
+) : DefaultAudioTrackProvider() {
+    override fun customizeAudioTrackBuilder(
+        audioTrackBuilder: android.media.AudioTrack.Builder,
+    ): android.media.AudioTrack.Builder {
+        if (spatialAudioEnabledProvider()) {
+            val session = sessionProvider()
+            if (session != null) {
+                runCatching {
+                    val entity = anchorEntityProvider()
+                        ?: session.scene.getEntitiesOfType(SurfaceEntity::class.java).lastOrNull()
+                        ?: session.scene.mainPanelEntity
+                    SpatialAudioTrackBuilder.setPointSourceParams(
+                        session,
+                        audioTrackBuilder,
+                        PointSourceParams(),
+                        entity,
+                    )
+                }
+            }
+        }
+        return super.customizeAudioTrackBuilder(audioTrackBuilder)
+    }
+}
+
+@androidx.annotation.OptIn(UnstableApi::class)
 private class SubtitleOffsetRenderersFactory(
     context: Context,
     private val subtitleDelayUsProvider: () -> Long,
@@ -3587,13 +3762,14 @@ private class SubtitleOffsetRenderersFactory(
     private val rtlSession: PlayerSubtitleRtlFix.Session,
     private val presentCues: (List<Cue>) -> List<Cue>,
     private val videoBoundsFractionProvider: () -> RectF?,
+    private val audioTrackProvider: DefaultAudioSink.AudioTrackProvider? = null,
 ) : DefaultRenderersFactory(context) {
     override fun buildAudioSink(
         context: Context,
         enableFloatOutput: Boolean,
         enableAudioTrackPlaybackParams: Boolean,
     ): AudioSink {
-        val baseAudioSink = DefaultAudioSink.Builder(context)
+        val builder = DefaultAudioSink.Builder(context)
             .setEnableFloatOutput(enableFloatOutput)
             .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
             .setAudioProcessors(
@@ -3602,8 +3778,10 @@ private class SubtitleOffsetRenderersFactory(
                     NightModeAudioProcessor(nightModeProvider),
                 ),
             )
-            .build()
-        return AudioSyncTaps.wrapAudioSink(baseAudioSink)
+        if (audioTrackProvider != null) {
+            builder.setAudioTrackProvider(audioTrackProvider)
+        }
+        return AudioSyncTaps.wrapAudioSink(builder.build())
     }
 
     override fun buildAudioRenderers(

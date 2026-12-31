@@ -179,6 +179,7 @@ internal fun PlayerScreenRuntime.resetIdentityStateIfNeeded() {
         engineFailoverDisarmed = false
         engineFailoverSourceIdentity = null
         playbackEngineOverride = null
+        xrStereoModeOverride = null
         autoFetchedAddonSubtitlesForKey = null
     }
 
