@@ -14,10 +14,8 @@ import com.nuvio.app.features.player.PlayerPlaybackSnapshot
 import com.nuvio.app.features.player.skip.NextEpisodeInfo
 import com.nuvio.app.features.player.skip.SkipInterval
 import nuvio.composeapp.generated.resources.Res
-import nuvio.composeapp.generated.resources.xr_3d_auto
+import nuvio.composeapp.generated.resources.xr_3d_on
 import nuvio.composeapp.generated.resources.xr_3d_off
-import nuvio.composeapp.generated.resources.xr_3d_side_by_side
-import nuvio.composeapp.generated.resources.xr_3d_top_bottom
 import nuvio.composeapp.generated.resources.xr_screen_size_cinema
 import nuvio.composeapp.generated.resources.xr_screen_size_compact
 import nuvio.composeapp.generated.resources.xr_screen_size_imax
@@ -139,8 +137,6 @@ internal fun XrScreenSizePreset.cinemaLabelRes() = when (this) {
 }
 
 internal fun XrStereoChoice.cinemaLabelRes() = when (this) {
-    XrStereoChoice.Auto -> Res.string.xr_3d_auto
+    XrStereoChoice.Auto -> Res.string.xr_3d_on
     XrStereoChoice.Mono -> Res.string.xr_3d_off
-    XrStereoChoice.SideBySide -> Res.string.xr_3d_side_by_side
-    XrStereoChoice.TopBottom -> Res.string.xr_3d_top_bottom
 }

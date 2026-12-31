@@ -2,7 +2,10 @@ package com.nuvio.app.core.xr
 
 import android.content.pm.PackageManager
 import androidx.activity.ComponentActivity
+import android.os.Looper
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Recomposer
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.xr.compose.platform.LocalSession
 import androidx.xr.runtime.Session
@@ -59,9 +62,31 @@ abstract class HeadsetTestBase {
         compose.waitForIdle()
     }
 
+    /** Compose sends these from a handler that belongs to the first test of the process, and is gone in later ones. */
+    protected fun applyStateChanges() {
+        compose.runOnIdle { Snapshot.sendApplyNotifications() }
+        compose.waitForIdle()
+    }
+
+    /**
+     * Runs the interface for a moment and tells whether it came to rest. Unlike `waitForIdle` this also returns when
+     * something keeps animating, or when a crash stopped the interface. The clock only moves by hand afterwards.
+     */
+    protected fun settles(): Boolean {
+        compose.mainClock.autoAdvance = false
+        repeat(40) {
+            Snapshot.sendApplyNotifications()
+            compose.mainClock.advanceTimeByFrame()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        return Recomposer.runningRecomposers.value.none { it.hasPendingWork }
+    }
+
     protected val mainPanel: PanelEntity get() = session.scene.mainPanelEntity
 
-    protected fun videoScreen(): SurfaceEntity = session.scene.getEntitiesOfType(SurfaceEntity::class.java).last()
+    protected fun videoScreens(): List<SurfaceEntity> = session.scene.getEntitiesOfType(SurfaceEntity::class.java).filter { it.parent != null }
+
+    protected fun videoScreen(): SurfaceEntity = videoScreens().last()
 
     /** The fake headset doesn't pass the scale of an entity on to what is in it. */
     protected fun Entity.placeInRoom(): Pose = ancestors().fold(Pose.Identity) { inner, entity ->
@@ -90,7 +115,7 @@ abstract class HeadsetTestBase {
             entity.setPose(to)
             tester.triggerOnMoveEnd(ray, to, scales)
         }
-        compose.waitForIdle()
+        applyStateChanges()
     }
 
     private companion object {

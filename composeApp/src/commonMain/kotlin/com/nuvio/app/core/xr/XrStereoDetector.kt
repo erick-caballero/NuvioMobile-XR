@@ -55,18 +55,9 @@ object XrStereoDetector {
         }
     }
 
-    fun resolve(
-        choice: XrStereoChoice,
-        detected: XrStereoFormat,
-        videoWidth: Int = 0,
-        videoHeight: Int = 0,
-    ): XrStereoFormat = when (choice) {
+    fun resolve(choice: XrStereoChoice, detected: XrStereoFormat): XrStereoFormat = when (choice) {
         XrStereoChoice.Auto -> detected
         XrStereoChoice.Mono -> XrStereoFormat.Mono
-        XrStereoChoice.SideBySide -> detected.takeIf { it.packing == XrStereoPacking.SideBySide }
-            ?: format(XrStereoPacking.SideBySide, videoWidth, videoHeight)
-        XrStereoChoice.TopBottom -> detected.takeIf { it.packing == XrStereoPacking.TopBottom }
-            ?: format(XrStereoPacking.TopBottom, videoWidth, videoHeight)
     }
 
     private fun format(packing: XrStereoPacking, videoWidth: Int, videoHeight: Int): XrStereoFormat {

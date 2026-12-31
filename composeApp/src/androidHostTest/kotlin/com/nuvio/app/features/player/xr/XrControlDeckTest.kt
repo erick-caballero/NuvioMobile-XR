@@ -32,6 +32,7 @@ import com.nuvio.app.core.ui.NuvioTheme
 import com.nuvio.app.core.xr.XrCinemaSizing
 import com.nuvio.app.core.xr.XrScaled
 import com.nuvio.app.core.xr.XrScreenSizePreset
+import com.nuvio.app.core.xr.XrStereoFormat
 import com.nuvio.app.features.player.GestureFeedbackIcon
 import com.nuvio.app.features.player.GestureFeedbackState
 import org.junit.Rule
@@ -106,8 +107,18 @@ class XrControlDeckTest {
         compose.onNode(hasText("IMAX") and hasClickAction()).performClick()
         assertEquals("size Imax", calls.last())
         compose.onNodeWithText("This video is in 3D.").assertExists()
-        compose.onNode(hasText("Side by side") and hasClickAction()).performClick()
-        assertEquals("3d SideBySide", calls.last())
+        compose.onNode(hasText("Off") and hasClickAction()).performClick()
+        assertEquals("3d Mono", calls.last())
+    }
+
+    @Test
+    fun flatVideosLeadToTheWindowWhereAndroidConvertsThem() {
+        val flat = cinemaState().copy(detectedStereo = XrStereoFormat.Mono, stereoFormat = XrStereoFormat.Mono)
+        show { XrControlDeck(flat, cinemaActions(calls), width = 900.dp, initialTray = XrDeckTray.Screen) }
+        save("deck-screen-2d")
+        compose.onNode(hasText("Off") and hasClickAction()).assertDoesNotExist()
+        compose.onNode(hasText("Watch in a window") and hasClickAction()).performClick()
+        assertEquals("home", calls.last())
     }
 
     @Test

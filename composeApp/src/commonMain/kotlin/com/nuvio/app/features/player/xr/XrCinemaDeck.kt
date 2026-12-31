@@ -132,6 +132,7 @@ import nuvio.composeapp.generated.resources.submit_intro_action
 import nuvio.composeapp.generated.resources.xr_3d_hint_detected
 import nuvio.composeapp.generated.resources.xr_3d_hint_engine
 import nuvio.composeapp.generated.resources.xr_3d_hint_flat
+import nuvio.composeapp.generated.resources.xr_3d_open_window
 import nuvio.composeapp.generated.resources.xr_deck_format
 import nuvio.composeapp.generated.resources.xr_deck_hold_speed_hint
 import nuvio.composeapp.generated.resources.xr_deck_more
@@ -141,7 +142,7 @@ import nuvio.composeapp.generated.resources.xr_deck_screen
 import nuvio.composeapp.generated.resources.xr_deck_size
 import nuvio.composeapp.generated.resources.xr_deck_sound
 import nuvio.composeapp.generated.resources.xr_deck_spatial_audio
-import nuvio.composeapp.generated.resources.xr_exit_full_space
+import nuvio.composeapp.generated.resources.xr_multitask
 import nuvio.composeapp.generated.resources.xr_switch_to_exoplayer
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.abs
@@ -444,18 +445,26 @@ private fun XrScreenTray(state: XrCinemaUiState, actions: XrCinemaActions) {
     }
 }
 
-/** 3D only separates two pictures that are already in the video, so it says whether there are any. */
+/**
+ * 3D only separates two pictures that are already in the video. There is nothing to choose for any other, but Android
+ * XR can turn it into 3D by itself. It only does that for an app in a window.
+ */
 @Composable
 private fun XrStereoRow(state: XrCinemaUiState, actions: XrCinemaActions) {
+    val is3d = state.detectedStereo.isStereoscopic
     XrTrayRow(title = stringResource(Res.string.xr_deck_format)) {
-        if (state.isLibmpvActive) {
-            XrGlassChip(
+        when {
+            !is3d -> XrGlassChip(
+                label = stringResource(Res.string.xr_3d_open_window),
+                icon = Icons.Rounded.CloseFullscreen,
+                onClick = actions.onRequestHomeSpace,
+            )
+            state.isLibmpvActive -> XrGlassChip(
                 label = stringResource(Res.string.xr_switch_to_exoplayer),
                 icon = Icons.Rounded.SwapHoriz,
                 onClick = actions.onSwitchToExoPlayer,
             )
-        } else {
-            XrStereoChoice.entries.forEach { choice ->
+            else -> XrStereoChoice.entries.forEach { choice ->
                 XrGlassChip(
                     label = stringResource(choice.cinemaLabelRes()),
                     selected = state.stereoChoice == choice,
@@ -467,9 +476,9 @@ private fun XrStereoRow(state: XrCinemaUiState, actions: XrCinemaActions) {
     Text(
         text = stringResource(
             when {
+                !is3d -> Res.string.xr_3d_hint_flat
                 state.isLibmpvActive -> Res.string.xr_3d_hint_engine
-                state.detectedStereo.isStereoscopic -> Res.string.xr_3d_hint_detected
-                else -> Res.string.xr_3d_hint_flat
+                else -> Res.string.xr_3d_hint_detected
             },
         ),
         modifier = Modifier.padding(start = TRAY_TITLE_WIDTH + XrGlass.TargetGap),
@@ -718,9 +727,9 @@ internal fun XrTitleBar(state: XrCinemaUiState, actions: XrCinemaActions, maxWid
                     )
                 }
             }
-            XrGlassIconButton(
+            XrGlassChip(
+                label = stringResource(Res.string.xr_multitask),
                 icon = Icons.Rounded.CloseFullscreen,
-                contentDescription = stringResource(Res.string.xr_exit_full_space),
                 onClick = actions.onRequestHomeSpace,
             )
         }

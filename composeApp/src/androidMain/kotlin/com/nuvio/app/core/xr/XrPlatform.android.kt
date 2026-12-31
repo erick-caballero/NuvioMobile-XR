@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -35,8 +36,11 @@ import androidx.xr.compose.subspace.layout.requiredWidth
 import androidx.xr.compose.subspace.layout.resizable
 import androidx.xr.compose.unit.DpVolumeOffset
 import androidx.xr.compose.unit.DpVolumeSize
+import androidx.xr.scenecore.PanelEntity
 import androidx.xr.scenecore.SpatialEnvironment
 import androidx.xr.scenecore.scene
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 
 @Composable
 actual fun ProvideXrEnvironment(content: @Composable () -> Unit) {
@@ -54,15 +58,19 @@ actual fun ProvideXrEnvironment(content: @Composable () -> Unit) {
     val session = if (hasXrFeature) LocalSession.current else null
     val spatialCaps = if (session != null) LocalSpatialCapabilities.current else null
 
+    val inFullSpace = spatialCaps?.isSpatialUiEnabled == true
+    val leavingFullSpace = remember(session) { mutableStateOf(false) }
+    val spatial = inFullSpace && !leavingFullSpace.value
+
     val capabilities = XrCapabilitiesState(
         isXrDevice = session != null,
-        isSpatialUiEnabled = spatialCaps?.isSpatialUiEnabled == true,
-        isContent3dEnabled = spatialCaps?.isContent3dEnabled == true,
-        isAppEnvironmentEnabled = spatialCaps?.isAppEnvironmentEnabled == true,
-        isPassthroughControlEnabled = spatialCaps?.isPassthroughControlEnabled == true,
+        isSpatialUiEnabled = spatial,
+        isContent3dEnabled = spatial && spatialCaps?.isContent3dEnabled == true,
+        isAppEnvironmentEnabled = spatial && spatialCaps?.isAppEnvironmentEnabled == true,
+        isPassthroughControlEnabled = spatial && spatialCaps?.isPassthroughControlEnabled == true,
         isSpatialAudioEnabled = spatialCaps?.isSpatialAudioEnabled == true,
     )
-    val latestCapabilities = rememberUpdatedState(capabilities)
+    val latestInFullSpace = rememberUpdatedState(inFullSpace)
 
     val spaceController = remember(session) {
         if (session == null) {
@@ -70,28 +78,46 @@ actual fun ProvideXrEnvironment(content: @Composable () -> Unit) {
         } else {
             object : XrSpaceController {
                 override fun requestFullSpace() {
+                    leavingFullSpace.value = false
                     runCatching { session.scene.requestFullSpace() }
                 }
 
                 override fun requestHomeSpace() {
-                    runCatching { session.scene.requestHomeSpace() }
+                    if (latestInFullSpace.value) {
+                        leavingFullSpace.value = true
+                    } else {
+                        // Full Space may have been requested, but not have started yet.
+                        runCatching { session.scene.requestHomeSpace() }
+                    }
                 }
 
                 override fun toggleSpaceMode() {
-                    if (latestCapabilities.value.isSpatialUiEnabled) {
-                        requestHomeSpace()
-                    } else {
-                        requestFullSpace()
-                    }
+                    if (latestInFullSpace.value) requestHomeSpace() else requestFullSpace()
                 }
             }
         }
     }
 
+    // The system puts the window where the panel of the app is, and does nothing if the app has no focus. While a
+    // film plays that panel is not in the room at all, and Nuvio would be gone. So the app comes back first.
+    LaunchedEffect(session, inFullSpace, leavingFullSpace.value) {
+        if (session == null || !leavingFullSpace.value) return@LaunchedEffect
+        if (inFullSpace) {
+            withTimeoutOrNull(APP_RETURN_TIMEOUT_MS) {
+                while (!session.scene.mainPanelEntity.isInRoom()) withFrameNanos {}
+            }
+            delay(APP_RETURN_SETTLE_MS)
+            runCatching { session.scene.requestHomeSpace() }
+            // If the system refuses, the app stays in Full Space, with everything that belongs there.
+            delay(LEAVE_TIMEOUT_MS)
+        }
+        leavingFullSpace.value = false
+    }
+
     val cinemaModeActive = remember { mutableStateOf(false) }
     val screenPlacement = remember(session) { XrScreenPlacement() }
-    LaunchedEffect(screenPlacement, capabilities.isSpatialUiEnabled) {
-        if (!capabilities.isSpatialUiEnabled) screenPlacement.reset()
+    LaunchedEffect(screenPlacement, inFullSpace) {
+        if (!inFullSpace) screenPlacement.reset()
     }
     val density = LocalDensity.current
 
@@ -109,9 +135,17 @@ actual fun ProvideXrEnvironment(content: @Composable () -> Unit) {
         },
     ) {
         content()
-        if (capabilities.isSpatialUiEnabled && !cinemaModeActive.value) XrAppScreen(screenPlacement)
+        if (inFullSpace && !cinemaModeActive.value) XrAppScreen(screenPlacement)
     }
 }
+
+private fun PanelEntity.isInRoom(): Boolean = parent != null && isEnabled()
+
+private const val APP_RETURN_TIMEOUT_MS = 1_000L
+
+/** For the panel to be drawn where it was put. */
+private const val APP_RETURN_SETTLE_MS = 150L
+private const val LEAVE_TIMEOUT_MS = 3_000L
 
 /** The app itself, floating in Full Space. */
 @Composable

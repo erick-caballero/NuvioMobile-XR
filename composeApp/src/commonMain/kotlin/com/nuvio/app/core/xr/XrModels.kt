@@ -43,7 +43,7 @@ data class XrStereoFormat(
 }
 
 /** What the viewer picked for the current video. */
-enum class XrStereoChoice { Auto, Mono, SideBySide, TopBottom }
+enum class XrStereoChoice { Auto, Mono }
 
 enum class XrTheaterEnvironmentMode(
     val storageValue: String,

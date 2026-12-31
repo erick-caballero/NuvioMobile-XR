@@ -29,6 +29,9 @@ import com.nuvio.app.core.xr.XrPinchZone
 import com.nuvio.app.core.xr.XrSidePickerState
 import com.nuvio.app.core.xr.XrStereoFormat
 import com.nuvio.app.core.xr.XrStereoPacking
+import com.nuvio.app.features.player.GestureFeedbackState
+import com.nuvio.app.features.player.skip.NextEpisodeInfo
+import com.nuvio.app.features.player.skip.SkipInterval
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -68,7 +71,7 @@ class XrCinemaSceneTest : HeadsetTestBase() {
 
     private fun play(value: Boolean = true) {
         compose.runOnIdle { playing = value }
-        compose.waitForIdle()
+        applyStateChanges()
     }
 
     @Test
@@ -156,7 +159,7 @@ class XrCinemaSceneTest : HeadsetTestBase() {
                     playbackSnapshot = state.playbackSnapshot.copy(positionMs = 2_000_000L + tick * 250),
                 )
             }
-            compose.waitForIdle()
+            applyStateChanges()
         }
 
         assertEquals(dragged, resizer().affordanceSize)
@@ -205,6 +208,35 @@ class XrCinemaSceneTest : HeadsetTestBase() {
         }
     }
 
+    /** A crash on the headset: fast playback and jumps confirm themselves on the screen, and going away took the app with it. */
+    @Test
+    fun whateverAppearsOnTheScreenCanGoAwayAgain() {
+        showApp()
+        enterFullSpace()
+        play()
+        val interval = SkipInterval(startTime = 0.0, endTime = 90.0, type = "intro", provider = "test")
+        val appearances = mapOf<String, XrCinemaUiState.() -> XrCinemaUiState>(
+            "gesture" to { copy(gestureFeedback = GestureFeedbackState(message = "2x", secondaryMessage = "+10 s")) },
+            "skip" to { copy(activeSkipInterval = interval) },
+            "status" to { copy(showP2pRebufferStats = true, p2pRebufferMessage = "Buffering", p2pInitialLoadingProgress = 0.4f) },
+            "locked" to { copy(playerControlsLocked = true, lockedOverlayVisible = true) },
+            "next episode" to { copy(isSeries = true, nextEpisodeInfo = NEXT_EPISODE, showNextEpisodeCard = true, nextEpisodeAutoPlayCountdown = 5) },
+        )
+        val nothing = state.copy(controlsVisible = false)
+        compose.runOnUiThread { state = nothing }
+        settles()
+        compose.mainClock.autoAdvance = false
+        val without = panelsOn(videoScreen()).size
+        for ((name, appear) in appearances) repeat(2) {
+            compose.runOnUiThread { state = nothing.appear() }
+            settles()
+            assertEquals(without + 1, panelsOn(videoScreen()).size, name)
+            compose.runOnUiThread { state = nothing }
+            settles()
+            assertEquals(without, panelsOn(videoScreen()).size, name)
+        }
+    }
+
     @Test
     fun eachEyeOnlyGetsItsOwnPictureWhenThereAreTwo() {
         showApp()
@@ -221,7 +253,7 @@ class XrCinemaSceneTest : HeadsetTestBase() {
         )
         modes.forEach { (packing, mode) ->
             compose.runOnIdle { state = state.copy(stereoFormat = XrStereoFormat(packing)) }
-            compose.waitForIdle()
+            applyStateChanges()
             assertEquals(mode, videoScreen().stereoMode)
         }
     }
@@ -242,7 +274,7 @@ class XrCinemaSceneTest : HeadsetTestBase() {
             sceneRule.createTester<ResizableComponentTester>(resizer())
                 .triggerOnResizeEvent(ResizeEvent(videoScreen(), resizeState, FloatSize3d(size.width, size.height, 0f)))
         }
-        compose.waitForIdle()
+        applyStateChanges()
     }
 
     private operator fun FloatSize2d.times(factor: Float) = FloatSize2d(width * factor, height * factor)
@@ -253,3 +285,16 @@ class XrCinemaSceneTest : HeadsetTestBase() {
         assertTrue(distance < 0.01f && angle < 1f, "expected $expected but was $actual")
     }
 }
+
+private val NEXT_EPISODE = NextEpisodeInfo(
+    videoId = "series:1:2",
+    season = 1,
+    episode = 2,
+    title = "Next episode",
+    thumbnail = null,
+    overview = null,
+    released = null,
+    hasAired = true,
+    isWatched = false,
+    unairedMessage = null,
+)

@@ -80,7 +80,10 @@ internal fun PlayerToolbar(
             PlayerAction(
                 description = stringResource(Res.string.xr_enter_full_space),
                 icon = Icons.Rounded.OpenInFull,
-                onClick = { xrSpaceController.requestFullSpace() },
+                onClick = {
+                    PlayerSettingsRepository.setXrAutoEnterFullSpaceOnPlayback(true)
+                    xrSpaceController.requestFullSpace()
+                },
             )
         }
         if (onSwitchEngineClick != null) {

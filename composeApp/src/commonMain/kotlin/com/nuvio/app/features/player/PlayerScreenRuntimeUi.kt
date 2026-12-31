@@ -84,7 +84,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
     val xrDialogHost = rememberXrCinemaDialogHost()
     val xrPinchDetector = rememberXrPinchDetector(xrDialogHost)
     var autoEnterHandled by remember { mutableStateOf(false) }
-    var autoEnteredFullSpace by remember { mutableStateOf(false) }
+    var startedInWindow by remember { mutableStateOf(false) }
 
     LaunchedEffect(xrBridge, playerSettingsUiState.xrSpatialAudioEnabled) {
         xrBridge.spatialAudioEnabled = playerSettingsUiState.xrSpatialAudioEnabled
@@ -97,16 +97,15 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
         // Once per player: leaving Full Space while watching must not throw the user back in.
         if (!xrCaps.isXrDevice || autoEnterHandled) return@LaunchedEffect
         autoEnterHandled = true
-        if (!xrCaps.isSpatialUiEnabled && playerSettingsUiState.xrAutoEnterFullSpaceOnPlayback) {
-            autoEnteredFullSpace = true
+        startedInWindow = !xrCaps.isSpatialUiEnabled
+        if (startedInWindow && playerSettingsUiState.xrAutoEnterFullSpaceOnPlayback) {
             xrSpaceController?.requestFullSpace()
         }
     }
     DisposableEffect(xrSpaceController) {
         onDispose {
-            if (autoEnteredFullSpace) {
-                xrSpaceController?.requestHomeSpace()
-            }
+            // Back to where the app was, next to the others.
+            if (startedInWindow) xrSpaceController?.requestHomeSpace()
         }
     }
     XrTheaterEnvironmentEffect(
@@ -478,7 +477,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                     errorMessage = errorMessage,
                     stereoChoice = xrStereoChoice,
                     detectedStereo = detectedStereo,
-                    stereoFormat = XrStereoDetector.resolve(xrStereoChoice, detectedStereo, videoWidth, videoHeight),
+                    stereoFormat = XrStereoDetector.resolve(xrStereoChoice, detectedStereo),
                     theaterEnvironmentMode = playerSettingsUiState.xrTheaterEnvironmentMode,
                     passthroughDimOpacity = playerSettingsUiState.xrPassthroughDimOpacity,
                     screenSizePreset = playerSettingsUiState.xrScreenSizePreset,
@@ -575,7 +574,6 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                     onLockToggle = {
                         if (playerControlsLocked) unlockPlayerControls() else lockPlayerControls()
                     },
-                    // For this video only: kept for the next one, it would split 2D films in half.
                     onSelectStereo = { choice -> xrStereoChoice = choice },
                     onSelectTheaterMode = { mode ->
                         PlayerSettingsRepository.setXrTheaterEnvironmentMode(mode)
@@ -590,7 +588,8 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                         PlayerSettingsRepository.setXrSpatialAudioEnabled(!playerSettingsUiState.xrSpatialAudioEnabled)
                     },
                     onRequestHomeSpace = {
-                        autoEnteredFullSpace = false
+                        // The next one opens the way this one was watched.
+                        PlayerSettingsRepository.setXrAutoEnterFullSpaceOnPlayback(false)
                         xrSpaceController?.requestHomeSpace()
                     },
                     onDismissError = {

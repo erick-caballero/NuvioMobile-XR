@@ -76,13 +76,7 @@ class XrStereoDetectorTest {
 
     @Test
     fun theViewerCanOverrideIt() {
-        fun resolve(choice: XrStereoChoice, detected: XrStereoFormat, width: Int = 1920, height: Int = 1080) =
-            XrStereoDetector.resolve(choice, detected, width, height)
-        assertEquals(halfSbs, resolve(XrStereoChoice.Auto, halfSbs))
-        assertEquals(XrStereoFormat.Mono, resolve(XrStereoChoice.Mono, halfSbs))
-        assertEquals(halfSbs, resolve(XrStereoChoice.SideBySide, XrStereoFormat.Mono))
-        assertEquals(fullSbs, resolve(XrStereoChoice.SideBySide, XrStereoFormat.Mono, 3840, 1080))
-        assertEquals(fullTb, resolve(XrStereoChoice.TopBottom, XrStereoFormat.Mono, 1920, 2160))
-        assertEquals(fullTb, resolve(XrStereoChoice.TopBottom, fullTb, 0, 0))
+        assertEquals(halfSbs, XrStereoDetector.resolve(XrStereoChoice.Auto, halfSbs))
+        assertEquals(XrStereoFormat.Mono, XrStereoDetector.resolve(XrStereoChoice.Mono, halfSbs))
     }
 }

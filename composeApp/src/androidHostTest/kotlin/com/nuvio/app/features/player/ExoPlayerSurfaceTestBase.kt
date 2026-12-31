@@ -14,6 +14,8 @@ import androidx.media3.common.TrackGroup
 import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
+import androidx.media3.common.text.Cue
+import androidx.media3.common.text.CueGroup
 import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.RendererCapabilities
@@ -82,7 +84,7 @@ abstract class ExoPlayerSurfaceTestBase {
     internal fun subtitle(id: String, language: String? = null, mimeType: String = MimeTypes.APPLICATION_SUBRIP): Format =
         Format.Builder().setId(id).setLabel(id).setLanguage(language).setSampleMimeType(mimeType).build()
 
-    private companion object {
+    internal companion object {
         const val LIBASS_COMPAT = "com.nuvio.app.features.player.PlayerLibassCompatKt"
     }
 }
@@ -146,6 +148,11 @@ internal class FakeExoPlayer(builder: ExoPlayer.Builder) {
             Timeline.EMPTY,
         ).tracks
         listeners.toList().forEach { it.onTracksChanged(tracks) }
+    }
+
+    fun reportCues(vararg texts: String) {
+        val cues = CueGroup(texts.map { Cue.Builder().setText(it).build() }, 0L)
+        listeners.toList().forEach { it.onCues(cues) }
     }
 
     fun reportState(playbackState: Int) {

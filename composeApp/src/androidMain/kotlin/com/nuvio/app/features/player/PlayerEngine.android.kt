@@ -19,6 +19,7 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -1584,6 +1585,36 @@ private fun ExoPlayerSurface(
         if (xrBridge != null && isXrCinemaActive) {
             xrBridge.subtitleOverlayContent = {
                 Box(modifier = Modifier.fillMaxSize()) {
+                    // Below the other subtitles: a SurfaceView clears the layer it is on, and whatever was drawn there
+                    // before is gone. It also only exists for the subtitles that need it.
+                    val assHandler = exoPlayer.getAssHandlerCompat()
+                    val showsAss by produceState(false, exoPlayer) {
+                        while (true) {
+                            value = sidecarController.activeLibassExternalSubtitleKey != null ||
+                                exoPlayer.hasSelectedAssSubtitle()
+                            delay(ASS_CHECK_INTERVAL_MS)
+                        }
+                    }
+                    if (
+                        showsAss &&
+                        useLibass &&
+                        (libassRenderMode == "OVERLAY" || playerSettings.tunnelingEnabled) &&
+                        assHandler != null
+                    ) key(assHandler) {
+                        AndroidView(
+                            modifier = Modifier.fillMaxSize(),
+                            factory = { ctx ->
+                                AssSubtitleSurfaceView(ctx, assHandler).also { assView ->
+                                    assHandler.videoFrameCallback = { pts, releaseNs ->
+                                        assView.requestRender(pts, releaseNs)
+                                    }
+                                }
+                            },
+                            onRelease = {
+                                assHandler.videoFrameCallback = null
+                            },
+                        )
+                    }
                     AndroidView(
                         modifier = Modifier.fillMaxSize(),
                         factory = { ctx ->
@@ -1607,26 +1638,6 @@ private fun ExoPlayerSurface(
                             }
                         },
                     )
-                    val assHandler = exoPlayer.getAssHandlerCompat()
-                    if (
-                        useLibass &&
-                        (libassRenderMode == "OVERLAY" || playerSettings.tunnelingEnabled) &&
-                        assHandler != null
-                    ) key(assHandler) {
-                        AndroidView(
-                            modifier = Modifier.fillMaxSize(),
-                            factory = { ctx ->
-                                AssSubtitleSurfaceView(ctx, assHandler).also { assView ->
-                                    assHandler.videoFrameCallback = { pts, releaseNs ->
-                                        assView.requestRender(pts, releaseNs)
-                                    }
-                                }
-                            },
-                            onRelease = {
-                                assHandler.videoFrameCallback = null
-                            },
-                        )
-                    }
                     StyledSubtitleOverlay(
                         subtitlePresenter.cues,
                         currentSubtitleStyle,
@@ -3255,6 +3266,13 @@ private fun PlayerResizeMode.toExoResizeMode(): Int =
         PlayerResizeMode.Fill -> AspectRatioFrameLayout.RESIZE_MODE_FILL
         PlayerResizeMode.Zoom -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
     }
+
+private const val ASS_CHECK_INTERVAL_MS = 250L
+
+private fun ExoPlayer.hasSelectedAssSubtitle(): Boolean = currentTracks.groups.any { group ->
+    group.type == C.TRACK_TYPE_TEXT &&
+        (0 until group.length).any { group.isTrackSelected(it) && group.getTrackFormat(it).isAssSubtitleFormat() }
+}
 
 private fun PlayerView.syncLibassOverlay(
     player: ExoPlayer,

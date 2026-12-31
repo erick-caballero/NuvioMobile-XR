@@ -35,15 +35,15 @@ import kotlin.test.assertTrue
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], application = Application::class, qualifiers = "w1280dp-h820dp-mdpi")
-class XrNavigationRailTest : HeadsetTestBase() {
+class XrNavigationBarTest : HeadsetTestBase() {
     private val calls = mutableListOf<String>()
 
-    private fun showRail(tab: AppScreenTab, canGoBack: Boolean) = showOnHeadset {
+    private fun showBar(tab: AppScreenTab, canGoBack: Boolean) = showOnHeadset {
         BackHandler { calls += "went back" }
         val back = checkNotNull(rememberPlatformBack())
         Box(Modifier.fillMaxSize().background(Color(0xFFBFD8EA)).testTag("room"), Alignment.Center) {
             XrScaled {
-                XrNavigationRail(
+                XrNavigationBar(
                     selectedTab = tab,
                     canGoBack = canGoBack,
                     onBack = back,
@@ -58,39 +58,37 @@ class XrNavigationRailTest : HeadsetTestBase() {
 
     @Test
     fun leadsBackAndToEveryTabFromAnyScreen() {
-        showRail(AppScreenTab.Search, canGoBack = true)
-        listOf("Back", "Home", "Library", "Home Space").forEach { item(it).assertIsEnabled().performClick() }
+        showBar(AppScreenTab.Search, canGoBack = true)
+        listOf("Back", "Home", "Library", "Multitask").forEach { item(it).assertIsEnabled().performClick() }
         compose.waitForIdle()
         assertEquals(listOf("went back", "Home", "Library", "home space"), calls)
 
-        val file = File("build/xr-screens/rail.png").also { it.parentFile.mkdirs() }
+        val file = File("build/xr-screens/bar.png").also { it.parentFile.mkdirs() }
         val bitmap = compose.onNodeWithTag("room").captureToImage().asAndroidBitmap()
         file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
     @Test
     fun thereIsNoWayBackFromHome() {
-        showRail(AppScreenTab.Home, canGoBack = false)
+        showBar(AppScreenTab.Home, canGoBack = false)
         item("Back").assertIsNotEnabled()
     }
 
-    /** The keyboard of the headset opens below the app. */
     @Test
-    fun floatsNextToTheAppInFullSpaceOnly() {
+    fun floatsBelowTheAppInFullSpaceOnly() {
         showOnHeadset {
             XrNavigationOrbiter(AppScreenTab.Home, canGoBack = false, onBack = {}, onTabSelected = {})
         }
         enterHomeSpace()
-        fun rails() = session.scene.getEntitiesOfType(PanelEntity::class.java)
+        fun bars() = session.scene.getEntitiesOfType(PanelEntity::class.java)
             .filter { it !== mainPanel && it.parent == mainPanel }
-        assertTrue(rails().isEmpty())
+        assertTrue(bars().isEmpty())
 
         enterFullSpace()
 
-        val rail = rails().single()
-        assertTrue(rail.isEnabled())
-        val halfAppWidth = mainPanel.size.width / 2
-        assertTrue(rail.getPose().translation.x + rail.size.width / 2 < -halfAppWidth)
-        assertTrue(rail.size.height < mainPanel.size.height)
+        val bar = bars().single()
+        assertTrue(bar.isEnabled())
+        assertTrue(bar.getPose().translation.y + bar.size.height / 2 < -mainPanel.size.height / 2)
+        assertTrue(bar.size.width < mainPanel.size.width)
     }
 }

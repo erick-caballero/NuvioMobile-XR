@@ -15,6 +15,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -389,6 +390,25 @@ private fun XrCinemaUiState.statusText(): String? =
     if (showOpeningOverlay) openingLoadingMessage ?: title else p2pRebufferMessage
 
 /**
+ * The state for a part of the screen, which stays as it was once that part goes away.
+ *
+ * An orbiter whose content changes in the very frame it is removed crashes in Compose, as both remove the same nodes.
+ * So nothing that makes an orbiter disappear may be seen by what is in it.
+ */
+@Composable
+private fun rememberWhileShown(
+    state: State<XrCinemaUiState>,
+    isShown: CinemaParts.() -> Boolean,
+): State<XrCinemaUiState> = remember(state) {
+    var last = state.value
+    derivedStateOf {
+        val now = state.value
+        if (now.parts().isShown()) last = now
+        last
+    }
+}
+
+/**
  * The controls around the screen. Offsets of an orbiter have Y pointing up, so moving something
  * further below the video takes a negative Y.
  */
@@ -409,6 +429,7 @@ private fun CinemaOrbiters(
         }
     }
 
+    val titleBarState = rememberWhileShown(state) { titleBar }
     if (parts.titleBar) {
         val pulledIn = XrCinemaSizing.pulledIntoViewDp(panel.heightDp / 2 + gap.value + TITLE_HEIGHT_DP * scale / 2)
         Orbiter(
@@ -424,7 +445,7 @@ private fun CinemaOrbiters(
         ) {
             XrScaled(scale) {
                 XrTitleBar(
-                    state = state.value,
+                    state = titleBarState.value,
                     actions = actions.value,
                     maxWidth = (panel.widthDp / scale).dp.coerceAtMost(760.dp),
                 )
@@ -432,11 +453,12 @@ private fun CinemaOrbiters(
         }
     }
 
+    val deckState = rememberWhileShown(state) { deck }
     if (parts.deck) {
         Orbiter(position = below(panel, DECK_HEIGHT_DP * scale), shape = glassShape(scale)) {
             XrScaled(scale) {
                 XrControlDeck(
-                    state = state.value,
+                    state = deckState.value,
                     actions = actions.value,
                     width = (XrCinemaSizing.deckWidthDp(panel.widthDp) / scale).dp,
                 )
@@ -444,17 +466,19 @@ private fun CinemaOrbiters(
         }
     }
 
+    val statusState = rememberWhileShown(state) { status }
     if (parts.status) {
         Orbiter(position = OrbiterPosition.Center(DpVolumeOffset(z = OVERLAY_DEPTH)), shape = glassShape(scale)) {
             XrScaled(scale) {
                 XrStatusPill(
-                    text = state.value.statusText().orEmpty(),
-                    progress = state.value.p2pInitialLoadingProgress,
+                    text = statusState.value.statusText().orEmpty(),
+                    progress = statusState.value.p2pInitialLoadingProgress,
                 )
             }
         }
     }
 
+    val gestureHudState = rememberWhileShown(state) { gestureHud }
     if (parts.gestureHud) {
         val pulledIn = XrCinemaSizing.pulledIntoViewDp(panel.heightDp / 2)
         Orbiter(
@@ -469,14 +493,15 @@ private fun CinemaOrbiters(
             },
             shape = glassShape(scale),
         ) {
-            XrScaled(scale) { state.value.gestureFeedback?.let { XrGestureHud(it) } }
+            XrScaled(scale) { gestureHudState.value.gestureFeedback?.let { XrGestureHud(it) } }
         }
     }
 
+    val skipState = rememberWhileShown(state) { skip }
     if (parts.skip) {
         Orbiter(position = cardPosition(atEnd = false, panel, SKIP_CARD_WIDTH_DP * scale, scale, parts.deck)) {
             XrScaled(scale * CARD_SCALE) {
-                val ui = state.value
+                val ui = skipState.value
                 SkipIntroButton(
                     interval = ui.activeSkipInterval,
                     skipsToPostCredits = ui.skipsToPostCredits,
@@ -489,10 +514,11 @@ private fun CinemaOrbiters(
         }
     }
 
+    val nextEpisodeState = rememberWhileShown(state) { nextEpisode }
     if (parts.nextEpisode) {
         Orbiter(position = cardPosition(atEnd = true, panel, NEXT_CARD_WIDTH_DP * scale, scale, parts.deck)) {
             XrScaled(scale * CARD_SCALE) {
-                val ui = state.value
+                val ui = nextEpisodeState.value
                 val stillWatching = ui.stillWatchingCountdown != null
                 NextEpisodeCard(
                     nextEpisode = ui.nextEpisodeInfo,

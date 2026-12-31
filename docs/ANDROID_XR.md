@@ -25,11 +25,14 @@ There is no separate app or game engine. On phones, tablets, and iOS, spatial co
 
 ## Phase 1 — Spatial UI
 
-- **Full Space mode**: Manual `Full Space` / `Home Space` toggle pills in the main tabs screen and player toolbar, plus optional auto-enter Full Space when starting playback (restoring Home Space when exiting playback if auto-entered).
+- **Full Space or a window**: Android XR hides every other app in Full Space, and there is no way for an app to change that.
+  `Multitask` on the navigation and above a video goes back to a window next to them, and a video goes on playing there.
+  Videos open the way the last one was watched. After one that was started from a window, the app returns to it.
 - **Floating Orbiter controls**:
-  - Navigation (`Back`, `Home`, `Search`, `Library`, `Profile`, `Home Space`) floats to the left of the app in Full Space, on every screen except the player (`XrNavigationRail.kt`). Not below it: the system keyboard opens there.
+  - Navigation (`Back`, `Home`, `Search`, `Library`, `Profile`, `Multitask`) floats below the app in Full Space, on every screen except the player (`XrNavigationBar.kt`).
   - Playback top bar, bottom timeline/transport bar, IntroDB **Skip Intro** button, **Next Episode / Still Watching** card, and side pickers (`Audio`, `Subtitles`, `Sources`, `Episodes`, `Chapters`) float outside the video frame with zero dimming gradient over the video.
 - **Aspect-ratio-matched video panel**: The cinema surface sizes to the stream's native aspect ratio (e.g., 2.39:1, 16:9, 4:3, adjusted for Full-SBS / Full-TB) and is both **movable** and **aspect-ratio-locked resizable**.
+- **Picking a source** (`XrStreamsLayout.kt`): the title on the left and glass cards that lead with the quality on the right. In Full Space the add-ons float above the app.
 - **XR-friendly dialogs & focus**: `DialogSurface`, `NuvioModalBottomSheet`, and player pickers render inside `SpatialDialog` or the right-side `Orbiter` with larger gaze/pinch targets (`>= 48.dp–60.dp`).
 
 ## Phase 2 — Native XR Cinema Playback
@@ -47,9 +50,10 @@ There is no separate app or game engine. On phones, tablets, and iOS, spatial co
      and `TAB` alone need `3D` next to them (`SBS` is a TV network as well) or, for `SBS`, a frame that is twice as wide.
   3. Whether each eye has a full frame follows from the shape of the frame: from 2.8:1 side by side, up to 1.25:1 top
      and bottom.
-  - The viewer can override it for the current video. There is no saved default: it would split every 2D film after a 3D
-    one. None of this turns 2D into 3D. Android XR can do that by itself (Settings → Advanced settings → Labs →
-    auto-spatialization), for ordinary windows.
+  - A 3D video can be switched to 2D. There is no layout to pick for the others: it would only split a 2D film in half.
+  - None of this turns 2D into 3D. Android XR can do that by itself (Settings → Advanced features → Labs →
+    Auto-spatialization), but only for the focused window in Home Space, up to 1080p at 30 frames per second and not for
+    protected videos. The 3D row leads there.
 - **Theater focus & dimming**:
   - Screen tray: `Passthrough`, `Dimmed Theater` (with a slider for the light of the room, `0–85%`), and `Cinema Dark`.
 - **Screen-anchored spatial audio**:
@@ -113,13 +117,20 @@ Found by reading the sources of `androidx.xr.compose` 1.0.0-rc02 and SceneCore 1
   help: Compose then recomposes its readers whether the result changed or not.
 - **Backdrop blur is expensive.** The window has several times the pixels of a phone, and a headset less time for each
   frame. `rememberBackdropHazeState` turns it off.
+- **What is in an orbiter must not change when the orbiter goes away.** Compose then removes the same nodes twice and the app
+  crashes with a `NullPointerException` in `LayoutNode.onChildRemoved`. The `2x` and `+10 s` messages did that. Give their
+  content the last state in which they were shown (`rememberWhileShown`).
+- **Ask for Home Space only while the app's own panel is in the room.** The system puts the window where that panel is, and
+  does nothing without focus. During a film the panel is gone. `ProvideXrEnvironment` brings the app back first.
+- **A `SurfaceView` erases what was drawn before it on the same layer.** The one for ASS subtitles has to come before the
+  other subtitles. It is only there while such a subtitle is selected.
 - **Every panel starts over with the density of the device.** `XrScaled` has to be inside each orbiter and dialog.
 
 ## Settings
 
 Go to **Settings → Playback → Player → ANDROID XR** (Android only):
 
-- **Auto-enter Full Space on playback**
+- **Open videos in the cinema** (Full Space), or in a window next to other apps
 - **Theater focus mode**
 - **Cinema screen size** (`Compact`, `Standard`, `Cinema`, `IMAX`)
 - **Screen-anchored spatial audio**
@@ -143,7 +154,7 @@ Don't judge how smooth it is by `assembleFullDebug`: Android runs debuggable app
 several times slower there. Both builds have the same app id and update each other.
 
 `HeadsetTestBase` runs the real layout on the fake headset of the Jetpack XR SDK: where panels are, how large they are,
-and what happens when they are dragged. `XrCinemaSceneTest` uses it. It draws nothing and has no compositor, so speed
+and what happens when they are dragged. `XrCinemaSceneTest` uses it, and `XrWatchingTest` with the real player surface. It draws nothing and has no compositor, so speed
 and looks still need a headset.
 
 ### Android XR Emulator Verification
@@ -152,15 +163,17 @@ and looks still need a headset.
 2. Install `androidApp/build/outputs/apk/full/benchmark/androidApp-full-benchmark.apk`.
 3. Confirm the app launches in **Home Space** with the top-end **Full Space** pill visible.
 4. Enter Full Space (manually or by starting playback) and verify:
-   - The navigation floats to the left on every screen: home, a search with the keyboard open, a title, its sources.
+   - The navigation floats below the app on every screen: home, a search, a title, its sources.
    - Drag the app to the side and play something: the video opens there. Drag the video and close it: so does the app.
    - Dialogs and sheets open as `SpatialDialog` panels.
    - Cinema video resizes cleanly to 2.39:1 / 16:9 / 4:3 streams with Orbiters outside the frame.
-   - Toggle 3D, the room, the size and spatial audio from the Screen tray. 3D needs a 3D file.
+   - Change the room, the size and spatial audio in the Screen tray, and 3D for a 3D file.
    - Subtitles show at every size, from the smallest screen to one that fills the view.
    - Pinch and hold the video: it plays at 2x and returns to 1x on release. Do it once more and drop your hand out of view.
    - Drag the screen larger, then pick another size in the Screen tray.
-   - Leave Full Space during playback. It must not come back by itself.
+   - Choose `Multitask` during playback. The video goes on in a window, and the next one opens in a window too.
+   - Start a video from a window, let it open the cinema and close it. Nuvio is back in its window.
+   - Jump 10 seconds back and forward.
    - Play something with libmpv, let the controls hide and pinch to bring them back.
    - Confirm IntroDB Skip Intro, Next Episode, subtitles (including libass), and side pickers render beside/outside the video without interrupting playback when switching between Home Space and Full Space.
 
@@ -172,5 +185,3 @@ and looks still need a headset.
 
 - The status pill of a watch party ("Waiting for …") is drawn in the main panel and can't be seen while ExoPlayer plays in Full Space. Its panel works.
 - Pausing doesn't show the description of the title in Full Space, as it does on a phone.
-- Six tests of `XrCinemaSceneTest` that drag something fail when the whole suite runs, as the fake headset doesn't
-  deliver the drag after certain other tests. They pass with `--tests '*xr*'`.

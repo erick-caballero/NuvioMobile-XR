@@ -38,6 +38,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -275,4 +276,20 @@ private fun Modifier.xrGlassControl(
         .then(
             if (hovered || focused) Modifier.border(2.dp, Color.White.copy(alpha = 0.75f), shape) else Modifier,
         )
+}
+
+/** A row of a list that is on glass itself or on artwork. It lights up under a hand ray, a controller or a mouse. */
+@Composable
+internal fun Modifier.xrGlassCard(shape: Shape, interaction: MutableInteractionSource, outlined: Boolean = false): Modifier {
+    val hovered by interaction.collectIsHoveredAsState()
+    val focused by interaction.collectIsFocusedAsState()
+    val lit = hovered || focused
+    val rim = when {
+        outlined -> SolidColor(MaterialTheme.nuvio.colors.accent)
+        lit -> SolidColor(Color.White.copy(alpha = 0.75f))
+        else -> Brush.verticalGradient(listOf(XrGlass.RimTop, XrGlass.RimBottom))
+    }
+    return background(Brush.verticalGradient(listOf(XrGlass.TintTop, XrGlass.TintBottom)))
+        .background(if (lit) XrGlass.ButtonIdle else Color.Transparent)
+        .border(1.5.dp, rim, shape)
 }
