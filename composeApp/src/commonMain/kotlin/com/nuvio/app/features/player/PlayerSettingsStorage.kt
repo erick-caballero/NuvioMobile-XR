@@ -232,8 +232,6 @@ internal expect object PlayerSettingsStorage {
     fun saveXrPassthroughDimOpacity(opacity: Float)
     fun loadXrSpatialAudioEnabled(): Boolean?
     fun saveXrSpatialAudioEnabled(enabled: Boolean)
-    fun loadXrDefaultStereoMode(): String?
-    fun saveXrDefaultStereoMode(mode: String)
     fun loadXrScreenSizePreset(): String?
     fun saveXrScreenSizePreset(preset: String)
     fun exportToSyncPayload(): JsonObject

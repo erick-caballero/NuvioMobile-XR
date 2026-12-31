@@ -549,6 +549,9 @@ kotlin {
                 implementation("androidx.work:work-testing:${libs.versions.androidx.work.get()}")
                 implementation("com.squareup.okhttp3:mockwebserver:5.3.2")
                 implementation("io.mockk:mockk:1.13.12")
+                implementation(libs.androidx.xr.composeTesting)
+                implementation(libs.androidx.xr.scenecoreTesting)
+                implementation(libs.androidx.xr.runtimeTesting)
             }
             if (androidDistribution == "full") {
                 kotlin.srcDir(project.file("src/androidFullHostTest/kotlin"))

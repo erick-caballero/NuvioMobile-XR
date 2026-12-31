@@ -33,7 +33,6 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -42,7 +41,6 @@ import com.nuvio.app.core.xr.LocalXrCapabilities
 import com.nuvio.app.core.xr.LocalXrCinemaDialogHost
 import com.nuvio.app.core.xr.LocalXrSidePickerHost
 import com.nuvio.app.core.xr.LocalXrSpaceController
-import com.nuvio.app.core.xr.LocalXrUnscaledDensity
 import com.nuvio.app.core.xr.XrCinemaDialogHost
 import com.nuvio.app.core.xr.XrPinchGestureDetector
 import com.nuvio.app.core.xr.XrPinchListener
@@ -424,16 +422,16 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
         }
 
         if (xrCaps.isSpatialUiEnabled) {
-            val detectedStereoMode = XrStereoDetector.detect(
-                filename = activeTorrentFilename ?: activeSourceFilename ?: activeStreamFilename,
-                streamTitle = activeStreamTitle,
-                streamSubtitle = activeStreamSubtitle,
-                videoWidth = playbackSnapshot.videoWidth,
-                videoHeight = playbackSnapshot.videoHeight,
-                videoCodec = streamMediaInfo.videoCodec,
+            val videoWidth = playbackSnapshot.videoWidth
+            val videoHeight = playbackSnapshot.videoHeight
+            val stereoNames = listOf(
+                activeTorrentFilename ?: activeSourceFilename ?: activeStreamFilename,
+                activeStreamTitle,
+                activeStreamSubtitle,
             )
-            val selectedStereoMode = xrStereoModeOverride ?: playerSettingsUiState.xrDefaultStereoMode
-            val effectiveStereoMode = XrStereoDetector.resolve(selectedStereoMode, detectedStereoMode)
+            val detectedStereo = remember(playbackSnapshot.stereoPacking, stereoNames, videoWidth, videoHeight) {
+                XrStereoDetector.detect(playbackSnapshot.stereoPacking, stereoNames, videoWidth, videoHeight)
+            }
             val isLibmpvActive = (playerController?.playbackEngine ?: playbackEngineOverride ?: resolvedAutoEngine) ==
                 AndroidPlaybackEngine.Libmpv
             val openingMessage = if (playerSettingsUiState.showPlayerLoadingStatus) {
@@ -445,173 +443,166 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
             } else {
                 null
             }
-            // The screen is measured in the room, so it must not grow with the interface scale.
-            CompositionLocalProvider(LocalDensity provides (LocalXrUnscaledDensity.current ?: LocalDensity.current)) {
-                XrCinemaPlayerHost(
-                    state = XrCinemaUiState(
-                        title = title,
-                        seasonNumber = activeSeasonNumber,
-                        episodeNumber = activeEpisodeNumber,
-                        episodeTitle = activeEpisodeTitle,
-                        playbackSnapshot = playbackSnapshot,
-                        displayedPositionMs = displayedPositionMs,
-                        showRemainingTime = showRemainingTime,
-                        controlsVisible = controlsVisible,
-                        playerControlsLocked = playerControlsLocked,
-                        lockedOverlayVisible = lockedOverlayVisible,
-                        gestureFeedback = currentGestureFeedback,
-                        holdSpeed = playerSettingsUiState.holdToSpeedValue.takeIf { playerSettingsUiState.holdToSpeedEnabled },
-                        initialLoadCompleted = initialLoadCompleted,
-                        showOpeningOverlay = playerSettingsUiState.showLoadingOverlay && !initialLoadCompleted && errorMessage == null,
-                        openingLoadingMessage = openingMessage,
-                        p2pInitialLoadingProgress = p2pInitialLoadingProgress,
-                        showP2pRebufferStats = showP2pRebufferStats,
-                        p2pRebufferMessage = p2pRebufferMessage,
-                        isSeries = isSeries,
-                        chapters = chapters,
-                        activeSkipInterval = activeSkipInterval,
-                        skipsToPostCredits = activeSkipInterval?.internalSkipAction(skipIntervals, playbackSnapshot.durationMs)?.skipsToPostCredits == true,
-                        skipIntervalDismissed = skipIntervalDismissed,
-                        nextEpisodeInfo = nextEpisodeInfo,
-                        showNextEpisodeCard = showNextEpisodeCard,
-                        nextEpisodeAutoPlaySearching = nextEpisodeAutoPlaySearching,
-                        nextEpisodeAutoPlaySourceName = nextEpisodeAutoPlaySourceName,
-                        nextEpisodeAutoPlayCountdown = nextEpisodeAutoPlayCountdown,
-                        stillWatchingCountdown = stillWatchingCountdown,
-                        blurUnwatchedEpisodes = metaScreenSettingsUiState.blurUnwatchedEpisodes,
-                        errorMessage = errorMessage,
-                        selectedStereoMode = selectedStereoMode,
-                        detectedStereoMode = detectedStereoMode,
-                        effectiveStereoMode = effectiveStereoMode,
-                        theaterEnvironmentMode = playerSettingsUiState.xrTheaterEnvironmentMode,
-                        passthroughDimOpacity = playerSettingsUiState.xrPassthroughDimOpacity,
-                        screenSizePreset = playerSettingsUiState.xrScreenSizePreset,
-                        spatialAudioEnabled = playerSettingsUiState.xrSpatialAudioEnabled,
-                        partyAvailable = partyAvailable,
-                        partyActive = partyState.party != null,
-                        canSwitchEngine = playerController?.playbackEngine != null,
-                        canSubmitIntro = isSeries &&
-                            playerSettingsUiState.introSubmitEnabled &&
-                            playerSettingsUiState.introDbApiKey.isNotBlank(),
-                        canShowSources = activeVideoId != null,
-                        canShowEpisodes = isSeries,
-                        canPlayNextEpisode = nextEpisodeInfo?.hasAired == true &&
-                            !nextEpisodeAutoPlaySearching &&
-                            nextEpisodeAutoPlayCountdown == null,
-                        isProtectedDrm = activeStream?.behaviorHints?.clearKeys != null,
-                        isLibmpvActive = isLibmpvActive,
-                        showXrSettingsDialog = showXrSettingsDialog,
-                    ),
-                    actions = XrCinemaActions(
-                        onInteraction = { controlsActivityTick += 1 },
-                        onBack = {
-                            flushWatchProgress()
-                            args.onBack()
-                        },
-                        onTogglePlayback = { togglePlayback() },
-                        onSeekBack = { seekBy(-10_000L) },
-                        onSeekForward = { seekBy(10_000L) },
-                        onScrubChange = { positionMs ->
-                            isScrubbingTimeline = true
-                            scrubbingPositionMs = positionMs
-                        },
-                        onScrubFinished = { positionMs ->
-                            val targetMs = if (isPartyControlLocked) ownSeekTarget(positionMs) else positionMs
-                            if (targetMs == null) {
-                                isScrubbingTimeline = false
-                                scrubbingPositionMs = null
-                            } else {
-                                finishTimelineScrub(targetMs)
-                                playerController?.seekTo(targetMs)
-                                scheduleProgressSyncAfterSeek(targetMs)
-                                publishPartyPlayback(positionMs = targetMs)
+            XrCinemaPlayerHost(
+                state = XrCinemaUiState(
+                    title = title,
+                    seasonNumber = activeSeasonNumber,
+                    episodeNumber = activeEpisodeNumber,
+                    episodeTitle = activeEpisodeTitle,
+                    playbackSnapshot = playbackSnapshot,
+                    displayedPositionMs = displayedPositionMs,
+                    showRemainingTime = showRemainingTime,
+                    controlsVisible = controlsVisible,
+                    playerControlsLocked = playerControlsLocked,
+                    lockedOverlayVisible = lockedOverlayVisible,
+                    gestureFeedback = currentGestureFeedback,
+                    holdSpeed = playerSettingsUiState.holdToSpeedValue.takeIf { playerSettingsUiState.holdToSpeedEnabled },
+                    initialLoadCompleted = initialLoadCompleted,
+                    showOpeningOverlay = playerSettingsUiState.showLoadingOverlay && !initialLoadCompleted && errorMessage == null,
+                    openingLoadingMessage = openingMessage,
+                    p2pInitialLoadingProgress = p2pInitialLoadingProgress,
+                    showP2pRebufferStats = showP2pRebufferStats,
+                    p2pRebufferMessage = p2pRebufferMessage,
+                    isSeries = isSeries,
+                    chapters = chapters,
+                    activeSkipInterval = activeSkipInterval,
+                    skipsToPostCredits = activeSkipInterval?.internalSkipAction(skipIntervals, playbackSnapshot.durationMs)?.skipsToPostCredits == true,
+                    skipIntervalDismissed = skipIntervalDismissed,
+                    nextEpisodeInfo = nextEpisodeInfo,
+                    showNextEpisodeCard = showNextEpisodeCard,
+                    nextEpisodeAutoPlaySearching = nextEpisodeAutoPlaySearching,
+                    nextEpisodeAutoPlaySourceName = nextEpisodeAutoPlaySourceName,
+                    nextEpisodeAutoPlayCountdown = nextEpisodeAutoPlayCountdown,
+                    stillWatchingCountdown = stillWatchingCountdown,
+                    blurUnwatchedEpisodes = metaScreenSettingsUiState.blurUnwatchedEpisodes,
+                    errorMessage = errorMessage,
+                    stereoChoice = xrStereoChoice,
+                    detectedStereo = detectedStereo,
+                    stereoFormat = XrStereoDetector.resolve(xrStereoChoice, detectedStereo, videoWidth, videoHeight),
+                    theaterEnvironmentMode = playerSettingsUiState.xrTheaterEnvironmentMode,
+                    passthroughDimOpacity = playerSettingsUiState.xrPassthroughDimOpacity,
+                    screenSizePreset = playerSettingsUiState.xrScreenSizePreset,
+                    spatialAudioEnabled = playerSettingsUiState.xrSpatialAudioEnabled,
+                    partyAvailable = partyAvailable,
+                    partyActive = partyState.party != null,
+                    canSwitchEngine = playerController?.playbackEngine != null,
+                    canSubmitIntro = isSeries &&
+                        playerSettingsUiState.introSubmitEnabled &&
+                        playerSettingsUiState.introDbApiKey.isNotBlank(),
+                    canShowSources = activeVideoId != null,
+                    canShowEpisodes = isSeries,
+                    canPlayNextEpisode = nextEpisodeInfo?.hasAired == true &&
+                        !nextEpisodeAutoPlaySearching &&
+                        nextEpisodeAutoPlayCountdown == null,
+                    isProtectedDrm = activeStream?.behaviorHints?.clearKeys != null,
+                    isLibmpvActive = isLibmpvActive,
+                ),
+                actions = XrCinemaActions(
+                    onInteraction = { controlsActivityTick += 1 },
+                    onBack = {
+                        flushWatchProgress()
+                        args.onBack()
+                    },
+                    onTogglePlayback = { togglePlayback() },
+                    onSeekBack = { seekBy(-10_000L) },
+                    onSeekForward = { seekBy(10_000L) },
+                    onScrubChange = { positionMs ->
+                        isScrubbingTimeline = true
+                        scrubbingPositionMs = positionMs
+                    },
+                    onScrubFinished = { positionMs ->
+                        val targetMs = if (isPartyControlLocked) ownSeekTarget(positionMs) else positionMs
+                        if (targetMs == null) {
+                            isScrubbingTimeline = false
+                            scrubbingPositionMs = null
+                        } else {
+                            finishTimelineScrub(targetMs)
+                            playerController?.seekTo(targetMs)
+                            scheduleProgressSyncAfterSeek(targetMs)
+                            publishPartyPlayback(positionMs = targetMs)
+                        }
+                    },
+                    onRuntimeClick = { showRemainingTime = !showRemainingTime },
+                    onSubtitleClick = {
+                        refreshTracks()
+                        showSubtitleModal = true
+                    },
+                    onSubtitleLongClick = { toggleSubtitlesFromControls() },
+                    onAudioClick = {
+                        refreshTracks()
+                        showAudioModal = true
+                    },
+                    onSourcesClick = { openSourcesPanel() },
+                    onEpisodesClick = { openEpisodesPanel() },
+                    onChaptersClick = { openChaptersPanel() },
+                    onSelectSpeed = { speed -> selectPlaybackSpeed(speed) },
+                    onStreamInfoClick = { openStreamInfo() },
+                    onSubmitIntroClick = { showSubmitIntroModal = true },
+                    onNextEpisodeClick = {
+                        if (!partyBlocksControl()) playNextEpisode()
+                    },
+                    onSkipInterval = { interval ->
+                        interval.internalSkipAction(skipIntervals, playbackSnapshot.durationMs)?.let { action ->
+                            val durationMs = playbackSnapshot.durationMs
+                            val requestedMs = if (durationMs > 0L) action.targetMs.coerceAtMost(durationMs - 1) else action.targetMs
+                            val seekMs = if (isPartyControlLocked) ownSeekTarget(requestedMs) else requestedMs
+                            if (seekMs != null) {
+                                playerController?.seekTo(seekMs)
+                                scheduleProgressSyncAfterSeek(seekMs)
+                                publishPartyPlayback(positionMs = seekMs)
+                                skipIntervalDismissed = true
                             }
-                        },
-                        onRuntimeClick = { showRemainingTime = !showRemainingTime },
-                        onSubtitleClick = {
-                            refreshTracks()
-                            showSubtitleModal = true
-                        },
-                        onSubtitleLongClick = { toggleSubtitlesFromControls() },
-                        onAudioClick = {
-                            refreshTracks()
-                            showAudioModal = true
-                        },
-                        onSourcesClick = { openSourcesPanel() },
-                        onEpisodesClick = { openEpisodesPanel() },
-                        onChaptersClick = { openChaptersPanel() },
-                        onSelectSpeed = { speed -> selectPlaybackSpeed(speed) },
-                        onStreamInfoClick = { openStreamInfo() },
-                        onSubmitIntroClick = { showSubmitIntroModal = true },
-                        onNextEpisodeClick = {
-                            if (!partyBlocksControl()) playNextEpisode()
-                        },
-                        onSkipInterval = { interval ->
-                            interval.internalSkipAction(skipIntervals, playbackSnapshot.durationMs)?.let { action ->
-                                val durationMs = playbackSnapshot.durationMs
-                                val requestedMs = if (durationMs > 0L) action.targetMs.coerceAtMost(durationMs - 1) else action.targetMs
-                                val seekMs = if (isPartyControlLocked) ownSeekTarget(requestedMs) else requestedMs
-                                if (seekMs != null) {
-                                    playerController?.seekTo(seekMs)
-                                    scheduleProgressSyncAfterSeek(seekMs)
-                                    publishPartyPlayback(positionMs = seekMs)
-                                    skipIntervalDismissed = true
-                                }
-                            }
-                        },
-                        onDismissSkipInterval = { skipIntervalDismissed = true },
-                        onPlayNextEpisode = {
-                            if (!partyBlocksControl()) playNextEpisode()
-                        },
-                        onDismissNextEpisode = {
-                            cancelNextEpisodeAutoPlay()
-                            nextEpisodeCardDismissed = true
-                            showNextEpisodeCard = false
-                        },
-                        onContinueStillWatching = {
-                            if (!partyBlocksControl()) onStillWatchingContinue()
-                        },
-                        onExitStillWatching = { exitFromStillWatching() },
-                        onPartyClick = { openPartyPanel() },
-                        onSwitchEngineClick = { showSwitchEngineConfirm = true },
-                        onSwitchToExoPlayer = {
-                            if (isLibmpvActive) switchPlaybackEngine()
-                        },
-                        onLockToggle = {
-                            if (playerControlsLocked) unlockPlayerControls() else lockPlayerControls()
-                        },
-                        onOpenXrSettings = { showXrSettingsDialog = true },
-                        onDismissXrSettings = { showXrSettingsDialog = false },
-                        // For this video only. Saved as the default, one 3D film would make every 2D
-                        // film after it play as 3D. The default is in the player settings.
-                        onSelectStereoMode = { mode -> xrStereoModeOverride = mode },
-                        onSelectTheaterMode = { mode ->
-                            PlayerSettingsRepository.setXrTheaterEnvironmentMode(mode)
-                        },
-                        onPassthroughOpacityChange = { opacity ->
-                            PlayerSettingsRepository.setXrPassthroughDimOpacity(opacity)
-                        },
-                        onSelectScreenSize = { preset ->
-                            PlayerSettingsRepository.setXrScreenSizePreset(preset)
-                        },
-                        onToggleSpatialAudio = {
-                            PlayerSettingsRepository.setXrSpatialAudioEnabled(!playerSettingsUiState.xrSpatialAudioEnabled)
-                        },
-                        onRequestHomeSpace = {
-                            autoEnteredFullSpace = false
-                            xrSpaceController?.requestHomeSpace()
-                        },
-                        onDismissError = {
-                            flushWatchProgress()
-                            args.onBack()
-                        },
-                    ),
-                    xrBridge = xrBridge,
-                    pinchDetector = xrPinchDetector,
-                    sidePickerState = xrSidePickerState,
-                    dialogHost = xrDialogHost,
-                )
-            }
+                        }
+                    },
+                    onDismissSkipInterval = { skipIntervalDismissed = true },
+                    onPlayNextEpisode = {
+                        if (!partyBlocksControl()) playNextEpisode()
+                    },
+                    onDismissNextEpisode = {
+                        cancelNextEpisodeAutoPlay()
+                        nextEpisodeCardDismissed = true
+                        showNextEpisodeCard = false
+                    },
+                    onContinueStillWatching = {
+                        if (!partyBlocksControl()) onStillWatchingContinue()
+                    },
+                    onExitStillWatching = { exitFromStillWatching() },
+                    onPartyClick = { openPartyPanel() },
+                    onSwitchEngineClick = { showSwitchEngineConfirm = true },
+                    onSwitchToExoPlayer = {
+                        if (isLibmpvActive) switchPlaybackEngine()
+                    },
+                    onLockToggle = {
+                        if (playerControlsLocked) unlockPlayerControls() else lockPlayerControls()
+                    },
+                    // For this video only: kept for the next one, it would split 2D films in half.
+                    onSelectStereo = { choice -> xrStereoChoice = choice },
+                    onSelectTheaterMode = { mode ->
+                        PlayerSettingsRepository.setXrTheaterEnvironmentMode(mode)
+                    },
+                    onPassthroughOpacityChange = { opacity ->
+                        PlayerSettingsRepository.setXrPassthroughDimOpacity(opacity)
+                    },
+                    onSelectScreenSize = { preset ->
+                        PlayerSettingsRepository.setXrScreenSizePreset(preset)
+                    },
+                    onToggleSpatialAudio = {
+                        PlayerSettingsRepository.setXrSpatialAudioEnabled(!playerSettingsUiState.xrSpatialAudioEnabled)
+                    },
+                    onRequestHomeSpace = {
+                        autoEnteredFullSpace = false
+                        xrSpaceController?.requestHomeSpace()
+                    },
+                    onDismissError = {
+                        flushWatchProgress()
+                        args.onBack()
+                    },
+                ),
+                xrBridge = xrBridge,
+                pinchDetector = xrPinchDetector,
+                sidePickerState = xrSidePickerState,
+                dialogHost = xrDialogHost,
+            )
         }
 
         Box(modifier = panelModifier) {

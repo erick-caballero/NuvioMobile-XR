@@ -118,7 +118,6 @@ actual object PlayerSettingsStorage {
     private const val xrTheaterEnvironmentModeKey = "xr_theater_environment_mode"
     private const val xrPassthroughDimOpacityKey = "xr_passthrough_dim_opacity"
     private const val xrSpatialAudioEnabledKey = "xr_spatial_audio_enabled"
-    private const val xrDefaultStereoModeKey = "xr_default_stereo_mode"
     private const val xrScreenSizePresetKey = "xr_screen_size_preset"
     private const val iosVideoOutputPresetKey = "ios_video_output_preset"
     private const val iosToneMappingModeKey = "ios_tone_mapping_mode"
@@ -1601,16 +1600,6 @@ actual object PlayerSettingsStorage {
         preferences
             ?.edit()
             ?.putBoolean(ProfileScopedKey.of(xrSpatialAudioEnabledKey), enabled)
-            ?.apply()
-    }
-
-    actual fun loadXrDefaultStereoMode(): String? =
-        preferences?.getString(ProfileScopedKey.of(xrDefaultStereoModeKey), null)
-
-    actual fun saveXrDefaultStereoMode(mode: String) {
-        preferences
-            ?.edit()
-            ?.putString(ProfileScopedKey.of(xrDefaultStereoModeKey), mode)
             ?.apply()
     }
 

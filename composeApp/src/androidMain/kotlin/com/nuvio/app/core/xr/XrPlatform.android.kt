@@ -4,6 +4,7 @@ import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -12,6 +13,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -23,14 +25,14 @@ import androidx.xr.compose.spatial.SpatialDialog
 import androidx.xr.compose.spatial.SpatialDialogProperties
 import androidx.xr.compose.spatial.Subspace
 import androidx.xr.compose.subspace.SpatialMainPanel
-import androidx.xr.compose.subspace.layout.MovePolicy
 import androidx.xr.compose.subspace.layout.ResizePolicy
+import androidx.xr.compose.subspace.layout.SpatialResizeEventType
 import androidx.xr.compose.subspace.layout.SpatialRoundedCornerShape
 import androidx.xr.compose.subspace.layout.SubspaceModifier
-import androidx.xr.compose.subspace.layout.height
 import androidx.xr.compose.subspace.layout.movable
+import androidx.xr.compose.subspace.layout.requiredHeight
+import androidx.xr.compose.subspace.layout.requiredWidth
 import androidx.xr.compose.subspace.layout.resizable
-import androidx.xr.compose.subspace.layout.width
 import androidx.xr.compose.unit.DpVolumeOffset
 import androidx.xr.compose.unit.DpVolumeSize
 import androidx.xr.scenecore.SpatialEnvironment
@@ -87,12 +89,17 @@ actual fun ProvideXrEnvironment(content: @Composable () -> Unit) {
     }
 
     val cinemaModeActive = remember { mutableStateOf(false) }
+    val screenPlacement = remember(session) { XrScreenPlacement() }
+    LaunchedEffect(screenPlacement, capabilities.isSpatialUiEnabled) {
+        if (!capabilities.isSpatialUiEnabled) screenPlacement.reset()
+    }
     val density = LocalDensity.current
 
     CompositionLocalProvider(
         LocalXrCapabilities provides capabilities,
         LocalXrSpaceController provides spaceController,
         LocalXrCinemaModeActive provides cinemaModeActive,
+        LocalXrScreenPlacement provides screenPlacement,
         // Not through XrScaled: wrapping the app only once the headset is ready would restart it.
         LocalXrUnscaledDensity provides density.takeIf { capabilities.isXrDevice },
         LocalDensity provides if (capabilities.isXrDevice) {
@@ -102,28 +109,40 @@ actual fun ProvideXrEnvironment(content: @Composable () -> Unit) {
         },
     ) {
         content()
-        if (capabilities.isSpatialUiEnabled && !cinemaModeActive.value) {
-            // Panel sizes are sizes in the room, which the interface scale must not change.
-            CompositionLocalProvider(LocalDensity provides density) {
-                Subspace {
-                    SpatialMainPanel(
-                        modifier = SubspaceModifier
-                            .width(1280.dp)
-                            .height(820.dp)
-                            .movable(enabled = true, movePolicy = MovePolicy.Default)
-                            .resizable(
-                                enabled = true,
-                                minimumSize = DpVolumeSize(640.dp, 480.dp, 0.dp),
-                                maximumSize = DpVolumeSize(1920.dp, 1200.dp, 0.dp),
-                                maintainAspectRatio = false,
-                                resizePolicy = ResizePolicy.Default,
-                            ),
-                    )
+        if (capabilities.isSpatialUiEnabled && !cinemaModeActive.value) XrAppScreen(screenPlacement)
+    }
+}
+
+/** The app itself, floating in Full Space. */
+@Composable
+private fun XrAppScreen(placement: XrScreenPlacement) {
+    Subspace {
+        XrPlacedScreen(placement) { movePolicy ->
+            val density = LocalDensity.current
+            val resizePolicy = remember(placement, density) {
+                ResizePolicy.custom { event ->
+                    if (event.type == SpatialResizeEventType.End) {
+                        placement.appSize = with(density) { DpSize(event.size.width.toDp(), event.size.height.toDp()) }
+                    }
                 }
             }
+            val size = placement.appSize ?: DEFAULT_APP_SIZE
+            SpatialMainPanel(
+                modifier = SubspaceModifier
+                    .requiredWidth(size.width)
+                    .requiredHeight(size.height)
+                    .movable(movePolicy = movePolicy)
+                    .resizable(
+                        minimumSize = DpVolumeSize(640.dp, 480.dp, 0.dp),
+                        maximumSize = DpVolumeSize(1920.dp, 1200.dp, 0.dp),
+                        resizePolicy = resizePolicy,
+                    ),
+            )
         }
     }
 }
+
+private val DEFAULT_APP_SIZE = DpSize(1280.dp, 820.dp)
 
 @Composable
 actual fun PlatformSpatialDialog(

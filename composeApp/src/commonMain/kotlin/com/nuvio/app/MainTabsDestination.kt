@@ -1,28 +1,22 @@
 package com.nuvio.app
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.rounded.CloseFullscreen
 import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -36,7 +30,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
@@ -54,10 +47,6 @@ import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.core.ui.rememberNuvioNavBarScrollState
 import com.nuvio.app.core.xr.LocalXrCapabilities
 import com.nuvio.app.core.xr.LocalXrSpaceController
-import com.nuvio.app.core.xr.PlatformOrbiter
-import com.nuvio.app.core.xr.XrGlass
-import com.nuvio.app.core.xr.XrGlassPanel
-import com.nuvio.app.core.xr.XrOrbiterEdge
 import com.nuvio.app.features.profiles.NuvioProfile
 import com.nuvio.app.features.profiles.ProfileSwitcherTab
 import com.nuvio.app.features.settings.NavBarStyle
@@ -72,8 +61,6 @@ import nuvio.composeapp.generated.resources.compose_nav_search
 import nuvio.composeapp.generated.resources.sidebar_library
 import nuvio.composeapp.generated.resources.sidebar_search
 import nuvio.composeapp.generated.resources.xr_full_space
-import nuvio.composeapp.generated.resources.xr_home_space
-import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -109,7 +96,8 @@ internal fun MainTabsDestination(
         }
         val tabsRouteActive = rootRouteActive
         val navBarScrollState = rememberNuvioNavBarScrollState()
-        val navBarHazeState = rememberHazeState()
+        // Blurring what scrolls below the bar takes a headset, with its far larger window, more than a frame.
+        val navBarHazeState = if (xrCaps.isXrDevice) null else rememberHazeState()
         val navBarStyleSetting by remember { ThemeSettingsRepository.navBarStyle }.collectAsStateWithLifecycle()
         val navBarGlowEnabled by ThemeSettingsRepository.navBarGlowEnabled.collectAsStateWithLifecycle()
         val floatingNavigationItems = listOf(
@@ -202,7 +190,13 @@ internal fun MainTabsDestination(
                         actions = tabActions,
                         modifier = Modifier
                             .fillMaxSize()
-                            .then(if (isTabletLayout || navBarStyleSetting != NavBarStyle.CLASSIC) Modifier.hazeSource(state = navBarHazeState) else Modifier)
+                            .then(
+                                if (navBarHazeState != null && (isTabletLayout || navBarStyleSetting != NavBarStyle.CLASSIC)) {
+                                    Modifier.hazeSource(state = navBarHazeState)
+                                } else {
+                                    Modifier
+                                },
+                            )
                             .then(if (navBarStyleSetting == NavBarStyle.ADAPTIVE) Modifier.nestedScroll(navBarScrollState.nestedScrollConnection) else Modifier)
                             .padding(innerPadding),
                     )
@@ -276,138 +270,5 @@ internal fun MainTabsDestination(
                 }
             }
         }
-
-        if (isXrSpatialUi) {
-            val tokens = MaterialTheme.nuvio
-            PlatformOrbiter(edge = XrOrbiterEdge.BottomCenter, cornerRadius = XrGlass.PanelRadius) {
-                XrGlassPanel {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        XrOrbiterNavButton(
-                            label = stringResource(Res.string.compose_nav_home),
-                            selected = selectedTab == AppScreenTab.Home,
-                            onClick = { onTabSelected(AppScreenTab.Home) },
-                            icon = {
-                                Icon(
-                                    imageVector = Icons.Filled.Home,
-                                    contentDescription = stringResource(Res.string.compose_nav_home),
-                                    modifier = Modifier.size(26.dp),
-                                )
-                            },
-                        )
-                        XrOrbiterNavButton(
-                            label = stringResource(Res.string.compose_nav_search),
-                            selected = selectedTab == AppScreenTab.Search,
-                            onClick = { onTabSelected(AppScreenTab.Search) },
-                            icon = {
-                                Icon(
-                                    painter = painterResource(Res.drawable.sidebar_search),
-                                    contentDescription = stringResource(Res.string.compose_nav_search),
-                                    modifier = Modifier.size(26.dp),
-                                )
-                            },
-                        )
-                        XrOrbiterNavButton(
-                            label = stringResource(Res.string.compose_nav_library),
-                            selected = selectedTab == AppScreenTab.Library,
-                            onClick = { onTabSelected(AppScreenTab.Library) },
-                            icon = {
-                                Icon(
-                                    painter = painterResource(Res.drawable.sidebar_library),
-                                    contentDescription = stringResource(Res.string.compose_nav_library),
-                                    modifier = Modifier.size(26.dp),
-                                )
-                            },
-                        )
-                        Row(
-                            modifier = Modifier
-                                .heightIn(min = XrGlass.MinTarget)
-                                .widthIn(min = 72.dp)
-                                .clip(RoundedCornerShape(XrGlass.MinTarget / 2))
-                                .background(
-                                    if (selectedTab == AppScreenTab.Settings) {
-                                        tokens.colors.accent
-                                    } else {
-                                        Color.Transparent
-                                    },
-                                )
-                                .clickable { onTabSelected(AppScreenTab.Settings) }
-                                .padding(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            ProfileSwitcherTab(
-                                selected = selectedTab == AppScreenTab.Settings,
-                                onClick = { onTabSelected(AppScreenTab.Settings) },
-                                onProfileSelected = onProfileSelected,
-                                onAddProfileRequested = onAddProfileRequested,
-                                popupBelowAnchor = false,
-                            )
-                            Text(
-                                text = stringResource(Res.string.compose_nav_profile),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = if (selectedTab == AppScreenTab.Settings) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (selectedTab == AppScreenTab.Settings) tokens.colors.onAccent else XrGlass.ContentColor,
-                            )
-                        }
-                        if (xrSpaceController != null) {
-                            Spacer(
-                                modifier = Modifier
-                                    .width(1.dp)
-                                    .height(32.dp)
-                                    .background(XrGlass.RimBottom),
-                            )
-                            XrOrbiterNavButton(
-                                label = stringResource(Res.string.xr_home_space),
-                                selected = false,
-                                onClick = { xrSpaceController.requestHomeSpace() },
-                                icon = {
-                                    Icon(
-                                        imageVector = Icons.Rounded.CloseFullscreen,
-                                        contentDescription = stringResource(Res.string.xr_home_space),
-                                        modifier = Modifier.size(26.dp),
-                                    )
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun XrOrbiterNavButton(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    icon: @Composable () -> Unit,
-) {
-    val tokens = MaterialTheme.nuvio
-    val contentColor = if (selected) tokens.colors.onAccent else XrGlass.ContentColor
-    Row(
-        modifier = Modifier
-            .heightIn(min = XrGlass.MinTarget)
-            .widthIn(min = 72.dp)
-            .clip(RoundedCornerShape(XrGlass.MinTarget / 2))
-            .background(if (selected) tokens.colors.accent else Color.Transparent)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 18.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides contentColor) {
-            icon()
-        }
-        Text(
-            text = label,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = contentColor,
-        )
     }
 }

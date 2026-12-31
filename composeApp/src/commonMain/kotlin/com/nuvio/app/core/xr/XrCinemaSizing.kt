@@ -2,6 +2,7 @@ package com.nuvio.app.core.xr
 
 import kotlin.math.PI
 import kotlin.math.atan
+import kotlin.math.tan
 
 data class CinemaPanelDimensions(
     val widthDp: Float,
@@ -14,9 +15,13 @@ object XrCinemaSizing {
     private const val MIN_ASPECT_RATIO = 0.5f
     private const val MAX_ASPECT_RATIO = 3.2f
     private const val MIN_PANEL_WIDTH_DP = 320f
-    private const val MAX_PANEL_WIDTH_DP = 2200f
+    const val MAX_PANEL_WIDTH_DP = 5000f
     private const val MIN_PANEL_HEIGHT_DP = 240f
-    private const val MAX_PANEL_HEIGHT_DP = 1240f
+    const val MAX_PANEL_HEIGHT_DP = 2820f
+
+    /** The largest window Android XR draws in Full Space. */
+    const val MAX_WINDOW_WIDTH_DP = 2560f
+    const val MAX_WINDOW_HEIGHT_DP = 1800f
 
     /** Gap between the video and the controls around it. Android XR recommends 20dp. */
     const val ORBITER_GAP_DP = 20f
@@ -27,6 +32,8 @@ object XrCinemaSizing {
     private const val DECK_WIDTH_DP = 900f
     private const val METERS_PER_DP_AT_ONE_METER = 0.000868
     private const val MAX_PICKER_ANGLE_DEGREES = 40f
+    private const val MAX_CONTROL_ANGLE_DEGREES = 30f
+    private const val PULLED_IN_ANGLE_DEGREES = 25f
     private const val MIN_CONTROL_SCALE = 1f
     private const val MAX_CONTROL_SCALE = 1.3f
 
@@ -66,9 +73,24 @@ object XrCinemaSizing {
     fun pickerFitsBesideScreen(panelWidthDp: Float, pickerWidthDp: Float): Boolean =
         degreesFromCenter(panelWidthDp / 2f + ORBITER_GAP_DP + pickerWidthDp / 2f) <= MAX_PICKER_ANGLE_DEGREES
 
-    /** Applies the size the user dragged the screen to, keeping the shape of the video. */
-    fun CinemaPanelDimensions.scaledBy(scale: Float): CinemaPanelDimensions {
-        val largest = minOf(MAX_PANEL_WIDTH_DP / widthDp, MAX_PANEL_HEIGHT_DP / heightDp)
+    /**
+     * How far from the middle of the screen a control belongs that would normally be centred [offsetDp] away, or
+     * null when that is fine. The edge of a very large screen is out of view, and controls there with it.
+     */
+    fun pulledIntoViewDp(offsetDp: Float): Float? =
+        if (degreesFromCenter(offsetDp) <= MAX_CONTROL_ANGLE_DEGREES) {
+            null
+        } else {
+            (tan(PULLED_IN_ANGLE_DEGREES * PI / 180.0) / METERS_PER_DP_AT_ONE_METER).toFloat()
+        }
+
+    /** Applies the size the user gave the screen, keeping the shape of the video. */
+    fun CinemaPanelDimensions.scaledBy(
+        scale: Float,
+        maxWidthDp: Float = MAX_PANEL_WIDTH_DP,
+        maxHeightDp: Float = MAX_PANEL_HEIGHT_DP,
+    ): CinemaPanelDimensions {
+        val largest = minOf(maxWidthDp / widthDp, maxHeightDp / heightDp)
         val smallest = maxOf(MIN_PANEL_WIDTH_DP / widthDp, MIN_PANEL_HEIGHT_DP / heightDp).coerceAtMost(largest)
         val applied = scale.coerceIn(smallest, largest)
         return copy(widthDp = widthDp * applied, heightDp = heightDp * applied)
@@ -77,19 +99,15 @@ object XrCinemaSizing {
     fun effectiveAspectRatio(
         videoWidth: Int,
         videoHeight: Int,
-        effectiveStereoMode: XrStereoMode,
+        stereoFormat: XrStereoFormat,
     ): Float {
         if (videoWidth <= 0 || videoHeight <= 0) return DEFAULT_ASPECT_RATIO
         val rawAspect = videoWidth.toFloat() / videoHeight.toFloat()
-        val adjusted = when (effectiveStereoMode) {
-            XrStereoMode.FullSideBySide -> rawAspect / 2f
-            XrStereoMode.FullTopBottom -> rawAspect * 2f
-            XrStereoMode.Auto,
-            XrStereoMode.Mono,
-            XrStereoMode.HalfSideBySide,
-            XrStereoMode.HalfTopBottom,
-            XrStereoMode.MvHevc,
-            -> rawAspect
+        val adjusted = when {
+            !stereoFormat.fullSize -> rawAspect
+            stereoFormat.packing == XrStereoPacking.SideBySide -> rawAspect / 2f
+            stereoFormat.packing == XrStereoPacking.TopBottom -> rawAspect * 2f
+            else -> rawAspect
         }
         return adjusted.coerceIn(MIN_ASPECT_RATIO, MAX_ASPECT_RATIO)
     }
@@ -97,10 +115,10 @@ object XrCinemaSizing {
     fun computePanelDimensions(
         videoWidth: Int,
         videoHeight: Int,
-        effectiveStereoMode: XrStereoMode,
+        stereoFormat: XrStereoFormat,
         preset: XrScreenSizePreset,
     ): CinemaPanelDimensions {
-        val aspect = effectiveAspectRatio(videoWidth, videoHeight, effectiveStereoMode)
+        val aspect = effectiveAspectRatio(videoWidth, videoHeight, stereoFormat)
         val boxWidth = preset.baseWidthDp.coerceIn(MIN_PANEL_WIDTH_DP, MAX_PANEL_WIDTH_DP)
         val boxHeight = preset.maxHeightDp.coerceIn(MIN_PANEL_HEIGHT_DP, MAX_PANEL_HEIGHT_DP)
 

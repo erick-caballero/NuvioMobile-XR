@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Toc
@@ -96,6 +97,7 @@ import com.nuvio.app.core.xr.XrGlassIconButton
 import com.nuvio.app.core.xr.XrGlassPanel
 import com.nuvio.app.core.xr.XrGlassTile
 import com.nuvio.app.core.xr.XrScreenSizePreset
+import com.nuvio.app.core.xr.XrStereoChoice
 import com.nuvio.app.core.xr.XrTheaterEnvironmentMode
 import com.nuvio.app.features.player.GestureFeedbackState
 import com.nuvio.app.features.player.PlayerChapter
@@ -127,14 +129,20 @@ import nuvio.composeapp.generated.resources.party_title
 import nuvio.composeapp.generated.resources.player_next_episode
 import nuvio.composeapp.generated.resources.player_seek_position
 import nuvio.composeapp.generated.resources.submit_intro_action
+import nuvio.composeapp.generated.resources.xr_3d_hint_detected
+import nuvio.composeapp.generated.resources.xr_3d_hint_engine
+import nuvio.composeapp.generated.resources.xr_3d_hint_flat
 import nuvio.composeapp.generated.resources.xr_deck_format
 import nuvio.composeapp.generated.resources.xr_deck_hold_speed_hint
 import nuvio.composeapp.generated.resources.xr_deck_more
 import nuvio.composeapp.generated.resources.xr_deck_room
+import nuvio.composeapp.generated.resources.xr_deck_room_light
 import nuvio.composeapp.generated.resources.xr_deck_screen
 import nuvio.composeapp.generated.resources.xr_deck_size
+import nuvio.composeapp.generated.resources.xr_deck_sound
 import nuvio.composeapp.generated.resources.xr_deck_spatial_audio
 import nuvio.composeapp.generated.resources.xr_exit_full_space
+import nuvio.composeapp.generated.resources.xr_switch_to_exoplayer
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.abs
 
@@ -177,7 +185,10 @@ internal fun XrControlDeck(
 
     XrGlassPanel(modifier = modifier.width(width)) {
         Column(
-            modifier = Modifier.padding(horizontal = if (compact) 16.dp else 28.dp, vertical = 18.dp),
+            modifier = Modifier
+                // The deck can't be taller than the screen it belongs to, which may be small.
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = if (compact) 16.dp else 28.dp, vertical = 18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             XrDeckTimeline(state = state, actions = actions, showElapsed = !compact)
@@ -405,15 +416,24 @@ private fun XrScreenTray(state: XrCinemaUiState, actions: XrCinemaActions) {
                     onClick = { actions.onSelectTheaterMode(mode) },
                 )
             }
+            if (state.theaterEnvironmentMode == XrTheaterEnvironmentMode.Dimmed) {
+                val description = stringResource(Res.string.xr_deck_room_light)
+                Slider(
+                    value = state.passthroughDimOpacity.coerceIn(0f, MAX_ROOM_LIGHT),
+                    onValueChange = {
+                        actions.onInteraction()
+                        actions.onPassthroughOpacityChange(it)
+                    },
+                    valueRange = 0f..MAX_ROOM_LIGHT,
+                    modifier = Modifier
+                        .width(196.dp)
+                        .height(XrGlass.MinTarget)
+                        .semantics { contentDescription = description },
+                )
+            }
         }
-        XrTrayRow(title = stringResource(Res.string.xr_deck_format)) {
-            XrGlassChip(
-                label = state.effectiveStereoMode.shortBadge,
-                icon = Icons.Rounded.ViewInAr,
-                contentDescription = stringResource(Res.string.xr_deck_format),
-                selected = state.effectiveStereoMode.isStereoscopic,
-                onClick = actions.onOpenXrSettings,
-            )
+        XrStereoRow(state, actions)
+        XrTrayRow(title = stringResource(Res.string.xr_deck_sound)) {
             XrGlassChip(
                 label = stringResource(Res.string.xr_deck_spatial_audio),
                 icon = if (state.spatialAudioEnabled) Icons.Rounded.SpatialAudio else Icons.Rounded.SpatialAudioOff,
@@ -422,6 +442,40 @@ private fun XrScreenTray(state: XrCinemaUiState, actions: XrCinemaActions) {
             )
         }
     }
+}
+
+/** 3D only separates two pictures that are already in the video, so it says whether there are any. */
+@Composable
+private fun XrStereoRow(state: XrCinemaUiState, actions: XrCinemaActions) {
+    XrTrayRow(title = stringResource(Res.string.xr_deck_format)) {
+        if (state.isLibmpvActive) {
+            XrGlassChip(
+                label = stringResource(Res.string.xr_switch_to_exoplayer),
+                icon = Icons.Rounded.SwapHoriz,
+                onClick = actions.onSwitchToExoPlayer,
+            )
+        } else {
+            XrStereoChoice.entries.forEach { choice ->
+                XrGlassChip(
+                    label = stringResource(choice.cinemaLabelRes()),
+                    selected = state.stereoChoice == choice,
+                    onClick = { actions.onSelectStereo(choice) },
+                )
+            }
+        }
+    }
+    Text(
+        text = stringResource(
+            when {
+                state.isLibmpvActive -> Res.string.xr_3d_hint_engine
+                state.detectedStereo.isStereoscopic -> Res.string.xr_3d_hint_detected
+                else -> Res.string.xr_3d_hint_flat
+            },
+        ),
+        modifier = Modifier.padding(start = TRAY_TITLE_WIDTH + XrGlass.TargetGap),
+        style = MaterialTheme.typography.bodyLarge,
+        color = XrGlass.SecondaryContentColor,
+    )
 }
 
 @Composable
@@ -433,7 +487,7 @@ private fun XrTrayRow(title: String, content: @Composable RowScope.() -> Unit) {
     ) {
         Text(
             text = title,
-            modifier = Modifier.width(112.dp),
+            modifier = Modifier.width(TRAY_TITLE_WIDTH),
             style = MaterialTheme.typography.bodyLarge,
             fontWeight = FontWeight.Medium,
             color = XrGlass.SecondaryContentColor,
@@ -752,3 +806,5 @@ internal fun XrGestureHud(feedback: GestureFeedbackState, modifier: Modifier = M
 }
 
 private const val TRAY_KEEP_ALIVE_MS = 2_000L
+private const val MAX_ROOM_LIGHT = 0.85f
+private val TRAY_TITLE_WIDTH = 112.dp

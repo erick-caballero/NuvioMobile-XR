@@ -9,10 +9,12 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CornerSize
+import androidx.compose.foundation.shape.ZeroCornerSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -22,7 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.xr.compose.platform.LocalSession
 import androidx.xr.compose.spatial.Orbiter
@@ -31,15 +33,21 @@ import androidx.xr.compose.spatial.Subspace
 import androidx.xr.compose.subspace.SpatialExternalSurface
 import androidx.xr.compose.subspace.SpatialExternalSurfaceProtection
 import androidx.xr.compose.subspace.SpatialMainPanel
+import androidx.xr.compose.subspace.SpatialPanel
 import androidx.xr.compose.subspace.StereoMode
+import androidx.xr.compose.subspace.SubspaceComposable
+import androidx.xr.compose.subspace.draw.scale
 import androidx.xr.compose.subspace.layout.InteractionPolicy
-import androidx.xr.compose.subspace.layout.MovePolicy
 import androidx.xr.compose.subspace.layout.ResizePolicy
 import androidx.xr.compose.subspace.layout.SpatialInputEvent
+import androidx.xr.compose.subspace.layout.SpatialResizeEventType
 import androidx.xr.compose.subspace.layout.SpatialRoundedCornerShape
 import androidx.xr.compose.subspace.layout.SubspaceModifier
 import androidx.xr.compose.subspace.layout.height
 import androidx.xr.compose.subspace.layout.movable
+import androidx.xr.compose.subspace.layout.offset
+import androidx.xr.compose.subspace.layout.requiredHeight
+import androidx.xr.compose.subspace.layout.requiredWidth
 import androidx.xr.compose.subspace.layout.resizable
 import androidx.xr.compose.subspace.layout.width
 import androidx.xr.compose.unit.DpVolumeOffset
@@ -53,6 +61,8 @@ import com.nuvio.app.core.ui.DialogButtons
 import com.nuvio.app.core.ui.DialogSurface
 import com.nuvio.app.core.xr.CinemaPanelDimensions
 import com.nuvio.app.core.xr.LocalXrCinemaModeActive
+import com.nuvio.app.core.xr.LocalXrScreenPlacement
+import com.nuvio.app.core.xr.LocalXrUnscaledDensity
 import com.nuvio.app.core.xr.XrCinemaDialogHost
 import com.nuvio.app.core.xr.XrCinemaSizing
 import com.nuvio.app.core.xr.XrCinemaSizing.scaledBy
@@ -61,10 +71,12 @@ import com.nuvio.app.core.xr.XrGlassIconButton
 import com.nuvio.app.core.xr.XrGlassPanel
 import com.nuvio.app.core.xr.XrPinchGestureDetector
 import com.nuvio.app.core.xr.XrPinchPoint
-import com.nuvio.app.core.xr.XrResolvedStereoMode
+import com.nuvio.app.core.xr.XrPlacedScreen
 import com.nuvio.app.core.xr.XrScaled
+import com.nuvio.app.core.xr.XrScreenSizePreset
 import com.nuvio.app.core.xr.XrSidePickerState
-import com.nuvio.app.core.xr.XrStereoDetector
+import com.nuvio.app.core.xr.XrStereoFormat
+import com.nuvio.app.core.xr.XrStereoPacking
 import com.nuvio.app.core.xr.xrPinchInput
 import com.nuvio.app.features.player.skip.NextEpisodeCard
 import com.nuvio.app.features.player.skip.SkipIntroButton
@@ -83,7 +95,6 @@ internal actual fun XrCinemaPlayerHost(
     dialogHost: XrCinemaDialogHost,
 ) {
     val cinemaModeActive = LocalXrCinemaModeActive.current
-    val session = LocalSession.current
 
     DisposableEffect(cinemaModeActive) {
         cinemaModeActive?.value = true
@@ -104,123 +115,21 @@ internal actual fun XrCinemaPlayerHost(
         }
     }
 
-    val density = LocalDensity.current
-    val presetSize = XrCinemaSizing.computePanelDimensions(
-        videoWidth = state.playbackSnapshot.videoWidth,
-        videoHeight = state.playbackSnapshot.videoHeight,
-        effectiveStereoMode = state.effectiveStereoMode,
-        preset = state.screenSizePreset,
+    // The state changes with every tick of the playback position. The scene gets the few things it is built from,
+    // which don't, and the rest to read where it is shown. Otherwise each tick would lay out the screen again, and
+    // that disturbs a drag that is going on.
+    CinemaScene(
+        screen = state.screen(),
+        parts = state.parts(),
+        state = rememberUpdatedState(state),
+        actions = rememberUpdatedState(actions),
+        xrBridge = xrBridge,
+        pinchDetector = pinchDetector,
+        sidePickerState = sidePickerState,
+        dialogHost = dialogHost,
     )
-    // The size the user drags the screen to is kept as a factor instead of leaving it to the system
-    // policy. That one holds on to the dragged size, which would make the size presets stop working
-    // and stretch the next episode when it has another shape.
-    val userScale = rememberSaveable(state.screenSizePreset) { mutableFloatStateOf(1f) }
-    val panel = presetSize.scaledBy(userScale.floatValue)
-    val latestPresetWidth by rememberUpdatedState(presetSize.widthDp)
-    val resizePolicy = remember(density, userScale) {
-        ResizePolicy.custom { event ->
-            if (event.size.width > 0) {
-                userScale.floatValue = event.size.width / density.density / latestPresetWidth
-            }
-        }
-    }
-
-    val latestPanel by rememberUpdatedState(panel)
-    val pinchPolicy = remember(pinchDetector, density) {
-        SurfacePinchPolicy(pinchDetector) {
-            with(density) { latestPanel.widthDp.dp.toPx() to latestPanel.heightDp.dp.toPx() }
-        }
-    }
-
-    val cinemaModifier = SubspaceModifier
-        .width(panel.widthDp.dp)
-        .height(panel.heightDp.dp)
-        .movable(enabled = true, movePolicy = MovePolicy.Default)
-        .resizable(
-            enabled = true,
-            minimumSize = DpVolumeSize(480.dp, 270.dp, 0.dp),
-            maximumSize = DpVolumeSize(2200.dp, 1240.dp, 0.dp),
-            maintainAspectRatio = true,
-            resizePolicy = resizePolicy,
-        )
-
-    val surfaceStereoMode = when (XrStereoDetector.toSurfaceStereoMode(state.effectiveStereoMode)) {
-        XrResolvedStereoMode.Mono -> StereoMode.Mono
-        XrResolvedStereoMode.SideBySide -> StereoMode.SideBySide
-        XrResolvedStereoMode.TopBottom -> StereoMode.TopBottom
-        XrResolvedStereoMode.MvHevc -> StereoMode.MultiviewLeftPrimary
-    }
-
-    Subspace {
-        if (!state.isLibmpvActive) {
-            SpatialExternalSurface(
-                stereoMode = surfaceStereoMode,
-                modifier = cinemaModifier,
-                surfaceProtection = if (state.isProtectedDrm) {
-                    SpatialExternalSurfaceProtection.Protected
-                } else {
-                    SpatialExternalSurfaceProtection.None
-                },
-                interactionPolicy = pinchPolicy,
-            ) {
-                onSurfaceCreated { surface ->
-                    xrBridge.externalSurface = surface
-                    xrBridge.spatialAudioAnchorEntity = runCatching {
-                        session?.scene?.getEntitiesOfType(SurfaceEntity::class.java)?.lastOrNull()
-                    }.getOrNull()
-                }
-                onSurfaceDestroyed { surface ->
-                    if (xrBridge.externalSurface === surface) {
-                        xrBridge.externalSurface = null
-                    }
-                    xrBridge.spatialAudioAnchorEntity = null
-                }
-
-                val subtitleOverlay = xrBridge.subtitleOverlayContent
-                if (subtitleOverlay != null) {
-                    Orbiter(
-                        position = OrbiterPosition.Center(
-                            // 3D films reach out of the screen, so their subtitles sit further forward.
-                            DpVolumeOffset(z = if (state.effectiveStereoMode.isStereoscopic) 40.dp else 12.dp),
-                        ),
-                    ) {
-                        // This layer catches the pinches meant for the video, so it stops short of the
-                        // edges, where the system puts the handles to move and resize the screen.
-                        Box(
-                            modifier = Modifier
-                                .size(panel.widthDp.dp - HANDLE_MARGIN * 2, panel.heightDp.dp - HANDLE_MARGIN * 2)
-                                .clipToBounds()
-                                .xrPinchInput(pinchDetector),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            // Signs and other positioned subtitles are placed relative to the whole frame.
-                            Box(Modifier.requiredSize(panel.widthDp.dp, panel.heightDp.dp)) { subtitleOverlay() }
-                        }
-                    }
-                }
-
-                CinemaOrbiters(state, actions, panel, sidePickerState)
-
-                dialogHost.current?.let { dialog ->
-                    Orbiter(position = OrbiterPosition.Center(DpVolumeOffset(z = 56.dp))) {
-                        XrScaled(XrCinemaSizing.controlScale(panel.widthDp)) { dialog.content() }
-                    }
-                }
-            }
-        } else {
-            SpatialMainPanel(modifier = cinemaModifier)
-            CinemaOrbiters(state, actions, panel, sidePickerState)
-        }
-    }
 
     dialogHost.current?.let { dialog -> BackHandler(onBack = dialog.onBack) }
-
-    if (state.showXrSettingsDialog) {
-        XrCinemaSettingsDialog(
-            state = state,
-            actions = actions,
-        )
-    }
 
     if (state.errorMessage != null) {
         DialogSurface(
@@ -235,6 +144,186 @@ internal actual fun XrCinemaPlayerHost(
                     onClick = actions.onDismissError,
                 )
             }
+        }
+    }
+}
+
+/** What the screen itself depends on. */
+private data class CinemaScreen(
+    val videoWidth: Int,
+    val videoHeight: Int,
+    val stereoFormat: XrStereoFormat,
+    val sizePreset: XrScreenSizePreset,
+    val isProtected: Boolean,
+    val isLibmpv: Boolean,
+)
+
+private fun XrCinemaUiState.screen() = CinemaScreen(
+    videoWidth = playbackSnapshot.videoWidth,
+    videoHeight = playbackSnapshot.videoHeight,
+    stereoFormat = stereoFormat,
+    sizePreset = screenSizePreset,
+    isProtected = isProtectedDrm,
+    isLibmpv = isLibmpvActive,
+)
+
+@Composable
+private fun CinemaScene(
+    screen: CinemaScreen,
+    parts: CinemaParts,
+    state: State<XrCinemaUiState>,
+    actions: State<XrCinemaActions>,
+    xrBridge: XrPlaybackBridge,
+    pinchDetector: XrPinchGestureDetector,
+    sidePickerState: XrSidePickerState,
+    dialogHost: XrCinemaDialogHost,
+) {
+    val session = LocalSession.current ?: return
+    val placement = LocalXrScreenPlacement.current
+    val presetSize = remember(screen) {
+        XrCinemaSizing.computePanelDimensions(
+            videoWidth = screen.videoWidth,
+            videoHeight = screen.videoHeight,
+            stereoFormat = screen.stereoFormat,
+            preset = screen.sizePreset,
+        )
+    }
+    // The size the user drags the screen to is kept as a factor instead of leaving it to the system
+    // policy. That one holds on to the dragged size, which would make the size presets stop working
+    // and stretch the next episode when it has another shape.
+    val userScale = rememberSaveable(screen.sizePreset) { mutableFloatStateOf(1f) }
+    val roomDensity = (LocalXrUnscaledDensity.current ?: LocalDensity.current).density
+    val largest = remember(screen.isLibmpv, roomDensity) { largestScreen(screen.isLibmpv, roomDensity) }
+    val panel = presetSize.scaledBy(userScale.floatValue, largest.width.value, largest.height.value)
+    val latestPanel by rememberUpdatedState(panel)
+    val latestPresetWidth by rememberUpdatedState(presetSize.widthDp)
+
+    Subspace {
+        XrPlacedScreen(placement) { movePolicy ->
+            val density = LocalDensity.current
+            val resizePolicy = remember(density, userScale) {
+                ResizePolicy.custom { event ->
+                    // The system hides the video and draws an outline until the screen is let go. Following along
+                    // would only make every panel redo its layout for nothing, and pull the outline back.
+                    if (event.type == SpatialResizeEventType.End && event.size.width > 0) {
+                        userScale.floatValue = event.size.width / density.density / latestPresetWidth
+                    }
+                }
+            }
+            val pinchPolicy = remember(pinchDetector, density) {
+                SurfacePinchPolicy(pinchDetector) {
+                    with(density) { latestPanel.widthDp.dp.toPx() to latestPanel.heightDp.dp.toPx() }
+                }
+            }
+            // Required: Android XR limits a plain size to what it recommends for an app, without a word. The screen
+            // would lose its shape, and whatever is laid out for the size it should have would not fit on it.
+            val screenModifier = SubspaceModifier
+                .requiredWidth(panel.widthDp.dp)
+                .requiredHeight(panel.heightDp.dp)
+                .movable(movePolicy = movePolicy)
+                .resizable(
+                    minimumSize = DpVolumeSize(480.dp, 270.dp, 0.dp),
+                    maximumSize = DpVolumeSize(largest.width, largest.height, 0.dp),
+                    maintainAspectRatio = true,
+                    resizePolicy = resizePolicy,
+                )
+            if (screen.isLibmpv) {
+                SpatialMainPanel(modifier = screenModifier)
+                CinemaOrbiters(parts, state, actions, panel, sidePickerState)
+            } else {
+                SpatialExternalSurface(
+                    stereoMode = screen.stereoFormat.packing.toStereoMode(),
+                    modifier = screenModifier,
+                    surfaceProtection = if (screen.isProtected) {
+                        SpatialExternalSurfaceProtection.Protected
+                    } else {
+                        SpatialExternalSurfaceProtection.None
+                    },
+                    interactionPolicy = pinchPolicy,
+                ) {
+                    onSurfaceCreated { surface ->
+                        xrBridge.externalSurface = surface
+                        xrBridge.spatialAudioAnchorEntity = runCatching {
+                            session.scene.getEntitiesOfType(SurfaceEntity::class.java).lastOrNull()
+                        }.getOrNull()
+                    }
+                    onSurfaceDestroyed { surface ->
+                        if (xrBridge.externalSurface === surface) {
+                            xrBridge.externalSurface = null
+                        }
+                        xrBridge.spatialAudioAnchorEntity = null
+                    }
+
+                    CinemaSubtitles(xrBridge, pinchDetector, panel, screen.stereoFormat.isStereoscopic)
+                    CinemaOrbiters(parts, state, actions, panel, sidePickerState)
+                    dialogHost.current?.let { dialog ->
+                        Orbiter(position = OrbiterPosition.Center(DpVolumeOffset(z = 56.dp))) {
+                            XrScaled(XrCinemaSizing.controlScale(panel.widthDp)) { dialog.content() }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The video has a surface of its own, but libmpv draws into the window of the app, which has its limits. */
+private fun largestScreen(isLibmpv: Boolean, density: Float): DpSize = if (isLibmpv) {
+    DpSize(
+        minOf(XrCinemaSizing.MAX_WINDOW_WIDTH_DP, MAX_WINDOW_WIDTH_PX / density).dp,
+        minOf(XrCinemaSizing.MAX_WINDOW_HEIGHT_DP, MAX_WINDOW_HEIGHT_PX / density).dp,
+    )
+} else {
+    DpSize(XrCinemaSizing.MAX_PANEL_WIDTH_DP.dp, XrCinemaSizing.MAX_PANEL_HEIGHT_DP.dp)
+}
+
+private fun XrStereoPacking.toStereoMode(): StereoMode = when (this) {
+    XrStereoPacking.Mono -> StereoMode.Mono
+    XrStereoPacking.SideBySide -> StereoMode.SideBySide
+    XrStereoPacking.TopBottom -> StereoMode.TopBottom
+    XrStereoPacking.MultiviewLeftPrimary -> StereoMode.MultiviewLeftPrimary
+    XrStereoPacking.MultiviewRightPrimary -> StereoMode.MultiviewRightPrimary
+}
+
+/**
+ * The layer the subtitles are drawn on. It covers the video, because signs can be anywhere on it.
+ *
+ * Its resolution doesn't grow with the screen, or it would soon cost more to show than the video itself. A larger
+ * screen shows the same layer enlarged.
+ */
+@Composable
+@SubspaceComposable
+private fun CinemaSubtitles(
+    xrBridge: XrPlaybackBridge,
+    pinchDetector: XrPinchGestureDetector,
+    panel: CinemaPanelDimensions,
+    stereoscopic: Boolean,
+) {
+    val subtitles = xrBridge.subtitleOverlayContent ?: return
+    val density = LocalDensity.current.density
+    val enlarged = maxOf(
+        1f,
+        panel.widthDp * density / SUBTITLE_LAYER_MAX_WIDTH_PX,
+        panel.heightDp * density / SUBTITLE_LAYER_MAX_HEIGHT_PX,
+    )
+    // This layer catches the pinches meant for the video, so it stops short of the edges, where the system puts the
+    // handles to move and resize the screen. Never by as much as the space below the text, or it would be cut off.
+    val margin = minOf(HANDLE_MARGIN_DP, panel.heightDp * MAX_HANDLE_MARGIN_FRACTION)
+    SpatialPanel(
+        modifier = SubspaceModifier
+            .width(((panel.widthDp - margin * 2) / enlarged).dp)
+            .height(((panel.heightDp - margin * 2) / enlarged).dp)
+            // 3D films reach out of the screen, so their subtitles sit further forward.
+            .offset(z = if (stereoscopic) 40.dp else 12.dp)
+            .scale(enlarged),
+        shape = SpatialRoundedCornerShape(ZeroCornerSize),
+    ) {
+        Box(
+            modifier = Modifier.fillMaxSize().clipToBounds().xrPinchInput(pinchDetector),
+            contentAlignment = Alignment.Center,
+        ) {
+            // Everything on it is placed relative to the whole frame.
+            Box(Modifier.requiredSize((panel.widthDp / enlarged).dp, (panel.heightDp / enlarged).dp)) { subtitles() }
         }
     }
 }
@@ -266,120 +355,155 @@ private class SurfacePinchPolicy(
     }
 }
 
+/** Which controls are around the screen right now. */
+private data class CinemaParts(
+    val unlock: Boolean,
+    val titleBar: Boolean,
+    val deck: Boolean,
+    val status: Boolean,
+    val gestureHud: Boolean,
+    val skip: Boolean,
+    val nextEpisode: Boolean,
+)
+
+private fun XrCinemaUiState.parts(): CinemaParts {
+    val starting = !initialLoadCompleted || showOpeningOverlay
+    return CinemaParts(
+        unlock = playerControlsLocked && lockedOverlayVisible,
+        titleBar = !playerControlsLocked && (controlsVisible || starting),
+        deck = !playerControlsLocked && controlsVisible,
+        status = (showOpeningOverlay || showP2pRebufferStats) && errorMessage == null && !statusText().isNullOrBlank(),
+        gestureHud = gestureFeedback != null,
+        skip = !playerControlsLocked && initialLoadCompleted && activeSkipInterval != null &&
+            (!skipIntervalDismissed || controlsVisible),
+        nextEpisode = isSeries && nextEpisodeInfo != null &&
+            (!playerControlsLocked || stillWatchingCountdown != null) &&
+            (showNextEpisodeCard ||
+                nextEpisodeAutoPlaySearching ||
+                nextEpisodeAutoPlayCountdown != null ||
+                stillWatchingCountdown != null),
+    )
+}
+
+private fun XrCinemaUiState.statusText(): String? =
+    if (showOpeningOverlay) openingLoadingMessage ?: title else p2pRebufferMessage
+
 /**
  * The controls around the screen. Offsets of an orbiter have Y pointing up, so moving something
  * further below the video takes a negative Y.
  */
 @Composable
 private fun CinemaOrbiters(
-    state: XrCinemaUiState,
-    actions: XrCinemaActions,
+    parts: CinemaParts,
+    state: State<XrCinemaUiState>,
+    actions: State<XrCinemaActions>,
     panel: CinemaPanelDimensions,
     sidePickerState: XrSidePickerState,
 ) {
     val scale = XrCinemaSizing.controlScale(panel.widthDp)
     val gap = XrCinemaSizing.ORBITER_GAP_DP.dp
-    val starting = !state.initialLoadCompleted || state.showOpeningOverlay
-    val showDeck = state.controlsVisible && !state.playerControlsLocked
 
-    if (state.playerControlsLocked) {
-        if (state.lockedOverlayVisible) {
-            Orbiter(position = below(gap), shape = glassShape(scale)) {
-                XrScaled(scale) { XrUnlockPill(onUnlock = actions.onLockToggle) }
-            }
+    if (parts.unlock) {
+        Orbiter(position = below(panel, UNLOCK_HEIGHT_DP * scale), shape = glassShape(scale)) {
+            XrScaled(scale) { XrUnlockPill(onUnlock = { actions.value.onLockToggle() }) }
         }
-    } else if (state.controlsVisible || starting) {
+    }
+
+    if (parts.titleBar) {
+        val pulledIn = XrCinemaSizing.pulledIntoViewDp(panel.heightDp / 2 + gap.value + TITLE_HEIGHT_DP * scale / 2)
         Orbiter(
-            position = OrbiterPosition.TopCenter(
-                OrbiterPosition.EdgeAlignment.Outside,
-                DpVolumeOffset(y = gap, z = CONTROL_DEPTH),
-            ),
+            position = if (pulledIn != null) {
+                OrbiterPosition.Center(DpVolumeOffset(y = pulledIn.dp, z = OVERLAY_DEPTH))
+            } else {
+                OrbiterPosition.TopCenter(
+                    OrbiterPosition.EdgeAlignment.Outside,
+                    DpVolumeOffset(y = gap, z = CONTROL_DEPTH),
+                )
+            },
             shape = glassShape(scale),
         ) {
             XrScaled(scale) {
-                XrTitleBar(state = state, actions = actions, maxWidth = (panel.widthDp / scale).dp.coerceAtMost(760.dp))
+                XrTitleBar(
+                    state = state.value,
+                    actions = actions.value,
+                    maxWidth = (panel.widthDp / scale).dp.coerceAtMost(760.dp),
+                )
             }
         }
     }
 
-    if (showDeck) {
-        Orbiter(position = below(gap), shape = glassShape(scale)) {
+    if (parts.deck) {
+        Orbiter(position = below(panel, DECK_HEIGHT_DP * scale), shape = glassShape(scale)) {
             XrScaled(scale) {
                 XrControlDeck(
-                    state = state,
-                    actions = actions,
+                    state = state.value,
+                    actions = actions.value,
                     width = (XrCinemaSizing.deckWidthDp(panel.widthDp) / scale).dp,
                 )
             }
         }
     }
 
-    val statusText = if (state.showOpeningOverlay) state.openingLoadingMessage ?: state.title else state.p2pRebufferMessage
-    if ((state.showOpeningOverlay || state.showP2pRebufferStats) && state.errorMessage == null && !statusText.isNullOrBlank()) {
+    if (parts.status) {
         Orbiter(position = OrbiterPosition.Center(DpVolumeOffset(z = OVERLAY_DEPTH)), shape = glassShape(scale)) {
-            XrScaled(scale) { XrStatusPill(text = statusText, progress = state.p2pInitialLoadingProgress) }
-        }
-    }
-
-    state.gestureFeedback?.let { feedback ->
-        Orbiter(
-            position = OrbiterPosition.TopCenter(
-                OrbiterPosition.EdgeAlignment.Inside,
-                DpVolumeOffset(y = -gap * 1.5f, z = OVERLAY_DEPTH),
-            ),
-            shape = glassShape(scale),
-        ) {
-            XrScaled(scale) { XrGestureHud(feedback) }
-        }
-    }
-
-    val canShowSkip = !state.playerControlsLocked &&
-        state.initialLoadCompleted &&
-        state.activeSkipInterval != null &&
-        (!state.skipIntervalDismissed || state.controlsVisible)
-    if (canShowSkip) {
-        Orbiter(position = cardPosition(atEnd = false, panel, SKIP_CARD_WIDTH_DP * scale, showDeck)) {
-            XrScaled(scale * CARD_SCALE) {
-                SkipIntroButton(
-                    interval = state.activeSkipInterval,
-                    skipsToPostCredits = state.skipsToPostCredits,
-                    dismissed = state.skipIntervalDismissed,
-                    controlsVisible = state.controlsVisible,
-                    onSkip = { state.activeSkipInterval?.let(actions.onSkipInterval) },
-                    onDismiss = actions.onDismissSkipInterval,
+            XrScaled(scale) {
+                XrStatusPill(
+                    text = state.value.statusText().orEmpty(),
+                    progress = state.value.p2pInitialLoadingProgress,
                 )
             }
         }
     }
 
-    val showNextEpisode = state.isSeries &&
-        state.nextEpisodeInfo != null &&
-        (!state.playerControlsLocked || state.stillWatchingCountdown != null) &&
-        (state.showNextEpisodeCard ||
-            state.nextEpisodeAutoPlaySearching ||
-            state.nextEpisodeAutoPlayCountdown != null ||
-            state.stillWatchingCountdown != null)
-    if (showNextEpisode) {
-        Orbiter(position = cardPosition(atEnd = true, panel, NEXT_CARD_WIDTH_DP * scale, showDeck)) {
+    if (parts.gestureHud) {
+        val pulledIn = XrCinemaSizing.pulledIntoViewDp(panel.heightDp / 2)
+        Orbiter(
+            position = if (pulledIn != null) {
+                // Below the title bar.
+                OrbiterPosition.Center(DpVolumeOffset(y = pulledIn.dp * 0.7f, z = OVERLAY_DEPTH))
+            } else {
+                OrbiterPosition.TopCenter(
+                    OrbiterPosition.EdgeAlignment.Inside,
+                    DpVolumeOffset(y = -gap * 1.5f, z = OVERLAY_DEPTH),
+                )
+            },
+            shape = glassShape(scale),
+        ) {
+            XrScaled(scale) { state.value.gestureFeedback?.let { XrGestureHud(it) } }
+        }
+    }
+
+    if (parts.skip) {
+        Orbiter(position = cardPosition(atEnd = false, panel, SKIP_CARD_WIDTH_DP * scale, scale, parts.deck)) {
             XrScaled(scale * CARD_SCALE) {
+                val ui = state.value
+                SkipIntroButton(
+                    interval = ui.activeSkipInterval,
+                    skipsToPostCredits = ui.skipsToPostCredits,
+                    dismissed = ui.skipIntervalDismissed,
+                    controlsVisible = ui.controlsVisible,
+                    onSkip = { ui.activeSkipInterval?.let(actions.value.onSkipInterval) },
+                    onDismiss = { actions.value.onDismissSkipInterval() },
+                )
+            }
+        }
+    }
+
+    if (parts.nextEpisode) {
+        Orbiter(position = cardPosition(atEnd = true, panel, NEXT_CARD_WIDTH_DP * scale, scale, parts.deck)) {
+            XrScaled(scale * CARD_SCALE) {
+                val ui = state.value
+                val stillWatching = ui.stillWatchingCountdown != null
                 NextEpisodeCard(
-                    nextEpisode = state.nextEpisodeInfo,
+                    nextEpisode = ui.nextEpisodeInfo,
                     visible = true,
-                    isAutoPlaySearching = state.nextEpisodeAutoPlaySearching,
-                    autoPlaySourceName = state.nextEpisodeAutoPlaySourceName,
-                    autoPlayCountdownSec = state.nextEpisodeAutoPlayCountdown,
-                    stillWatchingCountdownSec = state.stillWatchingCountdown,
-                    blurred = state.blurUnwatchedEpisodes && state.nextEpisodeInfo?.isWatched == false,
-                    onPlayNext = if (state.stillWatchingCountdown != null) {
-                        actions.onContinueStillWatching
-                    } else {
-                        actions.onPlayNextEpisode
-                    },
-                    onDismiss = if (state.stillWatchingCountdown != null) {
-                        actions.onExitStillWatching
-                    } else {
-                        actions.onDismissNextEpisode
-                    },
+                    isAutoPlaySearching = ui.nextEpisodeAutoPlaySearching,
+                    autoPlaySourceName = ui.nextEpisodeAutoPlaySourceName,
+                    autoPlayCountdownSec = ui.nextEpisodeAutoPlayCountdown,
+                    stillWatchingCountdownSec = ui.stillWatchingCountdown,
+                    blurred = ui.blurUnwatchedEpisodes && ui.nextEpisodeInfo?.isWatched == false,
+                    onPlayNext = actions.value.run { if (stillWatching) onContinueStillWatching else onPlayNextEpisode },
+                    onDismiss = actions.value.run { if (stillWatching) onExitStillWatching else onDismissNextEpisode },
                 )
             }
         }
@@ -387,11 +511,19 @@ private fun CinemaOrbiters(
 
     sidePickerState.activePicker?.let { picker ->
         val beside = XrCinemaSizing.pickerFitsBesideScreen(panel.widthDp, PICKER_WIDTH_DP * scale)
+        val pulledIn = XrCinemaSizing.pulledIntoViewDp(panel.widthDp / 2 - gap.value - PICKER_WIDTH_DP * scale / 2)
         Orbiter(
-            position = OrbiterPosition.CenterEnd(
-                if (beside) OrbiterPosition.EdgeAlignment.Outside else OrbiterPosition.EdgeAlignment.Inside,
-                DpVolumeOffset(x = if (beside) gap else -gap, z = if (beside) CONTROL_DEPTH else OVERLAY_DEPTH),
-            ),
+            position = when {
+                beside -> OrbiterPosition.CenterEnd(
+                    OrbiterPosition.EdgeAlignment.Outside,
+                    DpVolumeOffset(x = gap, z = CONTROL_DEPTH),
+                )
+                pulledIn != null -> OrbiterPosition.Center(DpVolumeOffset(x = pulledIn.dp, z = OVERLAY_DEPTH))
+                else -> OrbiterPosition.CenterEnd(
+                    OrbiterPosition.EdgeAlignment.Inside,
+                    DpVolumeOffset(x = -gap, z = OVERLAY_DEPTH),
+                )
+            },
             shape = glassShape(scale),
         ) {
             XrScaled(scale) {
@@ -416,20 +548,39 @@ private fun CinemaOrbiters(
     }
 }
 
-private fun below(gap: Dp): OrbiterPosition =
-    OrbiterPosition.BottomCenter(
-        OrbiterPosition.EdgeAlignment.Outside,
-        DpVolumeOffset(y = -gap, z = CONTROL_DEPTH),
+/**
+ * Below the video, or on its lower part when the edge is out of view. [heightDp] is that of the control. If it grows,
+ * it grows downwards, so that nothing on it moves.
+ */
+private fun below(panel: CinemaPanelDimensions, heightDp: Float): OrbiterPosition {
+    val gap = XrCinemaSizing.ORBITER_GAP_DP
+    val pulledIn = XrCinemaSizing.pulledIntoViewDp(panel.heightDp / 2 + gap + heightDp / 2)
+        ?: return OrbiterPosition.BottomCenter(
+            OrbiterPosition.EdgeAlignment.Outside,
+            DpVolumeOffset(y = -gap.dp, z = CONTROL_DEPTH),
+        )
+    return OrbiterPosition.TopCenter(
+        OrbiterPosition.EdgeAlignment.Inside,
+        DpVolumeOffset(y = -(panel.heightDp / 2 + pulledIn - heightDp / 2).dp, z = OVERLAY_DEPTH),
     )
+}
 
 /** Below the corner of the video, or on it when the control deck leaves no room there. */
 private fun cardPosition(
     atEnd: Boolean,
     panel: CinemaPanelDimensions,
     cardWidthDp: Float,
+    scale: Float,
     deckVisible: Boolean,
 ): OrbiterPosition {
     val gap = XrCinemaSizing.ORBITER_GAP_DP.dp
+    val pulledUp = XrCinemaSizing.pulledIntoViewDp(panel.heightDp / 2)
+    if (pulledUp != null) {
+        val fromMiddle = panel.widthDp / 2 - cardWidthDp / 2
+        val x = XrCinemaSizing.pulledIntoViewDp(fromMiddle) ?: fromMiddle
+        val y = if (deckVisible) pulledUp - (DECK_HEIGHT_DP + CARD_HEIGHT_DP) * scale / 2 - gap.value else pulledUp
+        return OrbiterPosition.Center(DpVolumeOffset(x = (if (atEnd) x else -x).dp, y = -y.dp, z = OVERLAY_DEPTH))
+    }
     val belowVideo = !deckVisible || XrCinemaSizing.cardFitsBesideDeck(panel.widthDp, cardWidthDp)
     val vertical = if (belowVideo) OrbiterPosition.EdgeAlignment.Outside else OrbiterPosition.EdgeAlignment.Inside
     val offset = if (belowVideo) {
@@ -451,7 +602,23 @@ private const val CARD_SCALE = 1.35f
 private const val SKIP_CARD_WIDTH_DP = 210f * CARD_SCALE
 private const val NEXT_CARD_WIDTH_DP = 360f * CARD_SCALE
 
-private val HANDLE_MARGIN = 24.dp
+/** Roughly, to tell whether they are in view. */
+private const val DECK_HEIGHT_DP = 220f
+private const val TITLE_HEIGHT_DP = 80f
+private const val UNLOCK_HEIGHT_DP = 72f
+private const val CARD_HEIGHT_DP = 130f
+
+private const val HANDLE_MARGIN_DP = 24f
+
+/** Less than the 3.5% that subtitles keep from the bottom of the picture. */
+private const val MAX_HANDLE_MARGIN_FRACTION = 0.025f
+
+/** The same limits as Compose for XR has for its panels. */
+private const val MAX_WINDOW_WIDTH_PX = 7800f
+private const val MAX_WINDOW_HEIGHT_PX = 4000f
+
+private const val SUBTITLE_LAYER_MAX_WIDTH_PX = 2560f
+private const val SUBTITLE_LAYER_MAX_HEIGHT_PX = 1440f
 
 /** In front of the video by the depth Android XR gives its own orbiters. */
 private val CONTROL_DEPTH = 16.dp

@@ -1,143 +1,84 @@
 package com.nuvio.app.core.xr
 
+/** Finds out whether a video is in 3D and how its frames have to be split between the eyes. */
 object XrStereoDetector {
     private val delimiterRegex = Regex("""[\s._\-/\[\](){},;:+|]+""")
 
-    private val mvHevcPhrasePatterns = listOf(
-        Regex("""\bmv[\s._-]?hevc\b""", RegexOption.IGNORE_CASE),
-        Regex("""\bspatial[\s._-]video\b""", RegexOption.IGNORE_CASE),
-        Regex("""\bhvc1\.2\b""", RegexOption.IGNORE_CASE),
-        Regex("""\bmultiview\b""", RegexOption.IGNORE_CASE),
+    private val fullSideBySide = Regex("""\bf(?:ull)?[\s._-]?sbs\b""", RegexOption.IGNORE_CASE)
+    private val halfSideBySide = Regex(
+        """\bh(?:alf)?[\s._-]?sbs\b|\bside[\s._-]?by[\s._-]?side\b""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val fullTopBottom = Regex("""\bf(?:ull)?[\s._-]?(?:ou|tb|tab)\b""", RegexOption.IGNORE_CASE)
+    private val halfTopBottom = Regex(
+        """\bh(?:alf)?[\s._-]?(?:ou|tb|tab)\b|\bover[\s._-]?under\b|\btop[\s._-]?bottom\b|\bt&b\b""",
+        RegexOption.IGNORE_CASE,
     )
 
-    private val fullSbsPhrasePatterns = listOf(
-        Regex("""\bfull[\s._-]?sbs\b""", RegexOption.IGNORE_CASE),
-        Regex("""\bf[\s._-]?sbs\b""", RegexOption.IGNORE_CASE),
-    )
+    private val stereoMarkers = setOf("3d", "stereo", "stereoscopic")
+    private val topBottomMarkers = setOf("ou", "tb", "tab")
 
-    private val halfSbsPhrasePatterns = listOf(
-        Regex("""\bhalf[\s._-]?sbs\b""", RegexOption.IGNORE_CASE),
-        Regex("""\bh[\s._-]?sbs\b""", RegexOption.IGNORE_CASE),
-        Regex("""\bside[\s._-]?by[\s._-]?side\b""", RegexOption.IGNORE_CASE),
-    )
+    /** Between a frame of 2.39:1 with squeezed halves and one of 32:9 with full ones. */
+    private const val FULL_SIDE_BY_SIDE_MIN_ASPECT = 2.8f
 
-    private val fullTbPhrasePatterns = listOf(
-        Regex("""\bfull[\s._-]?(?:ou|tb|tab)\b""", RegexOption.IGNORE_CASE),
-        Regex("""\bf[\s._-]?(?:ou|tb|tab)\b""", RegexOption.IGNORE_CASE),
-    )
+    /** Between two full frames of 2.39:1 on top of each other and one squeezed frame of 4:3. */
+    private const val FULL_TOP_BOTTOM_MAX_ASPECT = 1.25f
 
-    private val halfTbPhrasePatterns = listOf(
-        Regex("""\bhalf[\s._-]?(?:ou|tb|tab)\b""", RegexOption.IGNORE_CASE),
-        Regex("""\bh[\s._-]?(?:ou|tb|tab)\b""", RegexOption.IGNORE_CASE),
-        Regex("""\bover[\s._-]?under\b""", RegexOption.IGNORE_CASE),
-        Regex("""\btop[\s._-]?bottom\b""", RegexOption.IGNORE_CASE),
-        Regex("""\bt&b\b""", RegexOption.IGNORE_CASE),
-    )
-
+    /**
+     * @param packing what the file says about itself, or null. It wins over names, which are only a guess.
+     * @param names the file name and whatever else describes the stream.
+     */
     fun detect(
-        filename: String? = null,
-        streamTitle: String? = null,
-        streamSubtitle: String? = null,
+        packing: XrStereoPacking?,
+        names: List<String?>,
         videoWidth: Int = 0,
         videoHeight: Int = 0,
-        videoCodec: String? = null,
-    ): XrStereoMode {
-        val candidates = listOfNotNull(filename, streamTitle, streamSubtitle, videoCodec)
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
+    ): XrStereoFormat {
+        if (packing != null && packing != XrStereoPacking.Mono) return format(packing, videoWidth, videoHeight)
 
-        if (candidates.isEmpty()) return XrStereoMode.Mono
-
-        val combined = candidates.joinToString(" | ")
-        val tokens = candidates
-            .flatMap { it.split(delimiterRegex) }
-            .map { it.lowercase() }
-            .filter { it.isNotEmpty() }
-            .toSet()
-
-        val has3dMarker = "3d" in tokens || "stereo" in tokens || "stereoscopic" in tokens
-        val rawAspect = if (videoWidth > 0 && videoHeight > 0) {
-            videoWidth.toFloat() / videoHeight.toFloat()
-        } else {
-            null
+        val text = names.filterNotNull().filter { it.isNotBlank() }.joinToString(" | ")
+        fun has(pattern: Regex) = pattern.containsMatchIn(text)
+        val aspect = aspectRatio(videoWidth, videoHeight)
+        val words = text.lowercase().split(delimiterRegex).toSet()
+        val marked = words.any { it in stereoMarkers }
+        return when {
+            has(fullSideBySide) -> XrStereoFormat(XrStereoPacking.SideBySide, fullSize = true)
+            has(halfSideBySide) -> format(XrStereoPacking.SideBySide, videoWidth, videoHeight)
+            has(fullTopBottom) -> XrStereoFormat(XrStereoPacking.TopBottom, fullSize = true)
+            has(halfTopBottom) -> format(XrStereoPacking.TopBottom, videoWidth, videoHeight)
+            // SBS is a TV network as well, and the others are ordinary words.
+            "sbs" in words && (marked || (aspect != null && aspect >= FULL_SIDE_BY_SIDE_MIN_ASPECT)) ->
+                format(XrStereoPacking.SideBySide, videoWidth, videoHeight)
+            marked && words.any { it in topBottomMarkers } ->
+                format(XrStereoPacking.TopBottom, videoWidth, videoHeight)
+            else -> XrStereoFormat.Mono
         }
-
-        // MV-HEVC / MVC / Spatial video hints.
-        if (
-            mvHevcPhrasePatterns.any { it.containsMatchIn(combined) } ||
-            "mvc" in tokens ||
-            "mvhevc" in tokens
-        ) {
-            return XrStereoMode.MvHevc
-        }
-
-        // Explicit Full SBS.
-        if (fullSbsPhrasePatterns.any { it.containsMatchIn(combined) } || "fsbs" in tokens || "fullsbs" in tokens) {
-            return XrStereoMode.FullSideBySide
-        }
-
-        // Explicit Half SBS.
-        if (halfSbsPhrasePatterns.any { it.containsMatchIn(combined) } || "hsbs" in tokens || "halfsbs" in tokens) {
-            return XrStereoMode.HalfSideBySide
-        }
-
-        // Explicit Full Top-Bottom / Over-Under.
-        if (
-            fullTbPhrasePatterns.any { it.containsMatchIn(combined) } ||
-            "fou" in tokens || "ftb" in tokens || "ftab" in tokens ||
-            "fullou" in tokens || "fulltb" in tokens || "fulltab" in tokens
-        ) {
-            return XrStereoMode.FullTopBottom
-        }
-
-        // Explicit Half Top-Bottom / Over-Under.
-        if (
-            halfTbPhrasePatterns.any { it.containsMatchIn(combined) } ||
-            "hou" in tokens || "htb" in tokens || "htab" in tokens ||
-            "halfou" in tokens || "halftb" in tokens || "halftab" in tokens
-        ) {
-            return XrStereoMode.HalfTopBottom
-        }
-
-        // Generic standalone SBS token.
-        if ("sbs" in tokens) {
-            return if (rawAspect != null && rawAspect >= 2.8f) {
-                XrStereoMode.FullSideBySide
-            } else {
-                XrStereoMode.HalfSideBySide
-            }
-        }
-
-        // Generic OU / TB / TAB tokens only count when paired with an explicit 3D marker
-        // to avoid false positives on ordinary words.
-        if (has3dMarker && ("ou" in tokens || "tb" in tokens || "tab" in tokens)) {
-            return if (rawAspect != null && rawAspect <= 1.15f) {
-                XrStereoMode.FullTopBottom
-            } else {
-                XrStereoMode.HalfTopBottom
-            }
-        }
-
-        return XrStereoMode.Mono
     }
 
-    fun resolve(selected: XrStereoMode, detected: XrStereoMode): XrStereoMode =
-        when (selected) {
-            XrStereoMode.Auto -> if (detected == XrStereoMode.Auto) XrStereoMode.Mono else detected
-            else -> selected
-        }
+    fun resolve(
+        choice: XrStereoChoice,
+        detected: XrStereoFormat,
+        videoWidth: Int = 0,
+        videoHeight: Int = 0,
+    ): XrStereoFormat = when (choice) {
+        XrStereoChoice.Auto -> detected
+        XrStereoChoice.Mono -> XrStereoFormat.Mono
+        XrStereoChoice.SideBySide -> detected.takeIf { it.packing == XrStereoPacking.SideBySide }
+            ?: format(XrStereoPacking.SideBySide, videoWidth, videoHeight)
+        XrStereoChoice.TopBottom -> detected.takeIf { it.packing == XrStereoPacking.TopBottom }
+            ?: format(XrStereoPacking.TopBottom, videoWidth, videoHeight)
+    }
 
-    fun toSurfaceStereoMode(effective: XrStereoMode): XrResolvedStereoMode =
-        when (effective) {
-            XrStereoMode.HalfSideBySide,
-            XrStereoMode.FullSideBySide,
-            -> XrResolvedStereoMode.SideBySide
-            XrStereoMode.HalfTopBottom,
-            XrStereoMode.FullTopBottom,
-            -> XrResolvedStereoMode.TopBottom
-            XrStereoMode.MvHevc -> XrResolvedStereoMode.MvHevc
-            XrStereoMode.Auto,
-            XrStereoMode.Mono,
-            -> XrResolvedStereoMode.Mono
+    private fun format(packing: XrStereoPacking, videoWidth: Int, videoHeight: Int): XrStereoFormat {
+        val aspect = aspectRatio(videoWidth, videoHeight)
+        val fullSize = aspect != null && when (packing) {
+            XrStereoPacking.SideBySide -> aspect >= FULL_SIDE_BY_SIDE_MIN_ASPECT
+            XrStereoPacking.TopBottom -> aspect <= FULL_TOP_BOTTOM_MAX_ASPECT
+            else -> false
         }
+        return XrStereoFormat(packing, fullSize)
+    }
+
+    private fun aspectRatio(width: Int, height: Int): Float? =
+        if (width > 0 && height > 0) width.toFloat() / height else null
 }

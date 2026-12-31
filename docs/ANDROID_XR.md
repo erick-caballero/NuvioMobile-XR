@@ -10,8 +10,9 @@ There is no separate app or game engine. On phones, tablets, and iOS, spatial co
   - Declares optional features (`android.software.xr.api.spatial`, `android.software.xr.api.openxr` with `android:required="false"`).
   - Sets `android.window.PROPERTY_XR_ACTIVITY_START_MODE` to `XR_ACTIVITY_START_MODE_HOME_SPACE` so browsing starts cleanly in Home Space.
 - **`core/xr/`**
-  - `XrModels.kt`: Capabilities state, stereo modes (`Auto`, `Mono`, `HalfSideBySide`, `FullSideBySide`, `HalfTopBottom`, `FullTopBottom`, `MvHevc`), theater environment modes (`Passthrough`, `Dimmed`, `CinemaDark`), screen size presets (`Compact`, `Standard`, `Cinema`, `Imax`), and composition locals (`LocalXrCapabilities`, `LocalXrSpaceController`, `LocalXrCinemaModeActive`, `LocalXrSidePickerHost`).
-  - `XrStereoDetector.kt`: Filename/metadata/codec stereo detector with false-positive guards and aspect-ratio promotion for generic `SBS`/`OU`/`TB`/`TAB` tags.
+  - `XrModels.kt`: Capabilities state, 3D formats (`XrStereoFormat`) and what the viewer can pick (`XrStereoChoice`), theater environment modes (`Passthrough`, `Dimmed`, `CinemaDark`), screen size presets (`Compact`, `Standard`, `Cinema`, `Imax`), and composition locals (`LocalXrCapabilities`, `LocalXrSpaceController`, `LocalXrCinemaModeActive`, `LocalXrSidePickerHost`).
+  - `XrStereoDetector.kt`: Tells from the file, its name and the shape of its frames whether a video is in 3D.
+  - `XrScreenPlacement.kt` (`androidMain`): Where the viewer has put the screen. The app and the cinema screen hand it on to each other.
   - `XrCinemaSizing.kt`: Aspect-ratio-matched cinema panel sizing (halving width for Full-SBS and doubling width for Full-TB so streams display without floating black bars).
   - `XrPlatform` (`commonMain` / `androidMain` / `iosMain`):
     - `ProvideXrEnvironment`: Reads `LocalSession` and `LocalSpatialCapabilities`, provides `XrSpaceController`, and hosts the single browsing `Subspace` (`SpatialMainPanel`) when in Full Space outside Cinema mode.
@@ -26,7 +27,7 @@ There is no separate app or game engine. On phones, tablets, and iOS, spatial co
 
 - **Full Space mode**: Manual `Full Space` / `Home Space` toggle pills in the main tabs screen and player toolbar, plus optional auto-enter Full Space when starting playback (restoring Home Space when exiting playback if auto-entered).
 - **Floating Orbiter controls**:
-  - Browsing tab navigation (`Home`, `Search`, `Library`, `Profile`) + `Home Space` toggle float below the main panel in Full Space.
+  - Navigation (`Back`, `Home`, `Search`, `Library`, `Profile`, `Home Space`) floats to the left of the app in Full Space, on every screen except the player (`XrNavigationRail.kt`). Not below it: the system keyboard opens there.
   - Playback top bar, bottom timeline/transport bar, IntroDB **Skip Intro** button, **Next Episode / Still Watching** card, and side pickers (`Audio`, `Subtitles`, `Sources`, `Episodes`, `Chapters`) float outside the video frame with zero dimming gradient over the video.
 - **Aspect-ratio-matched video panel**: The cinema surface sizes to the stream's native aspect ratio (e.g., 2.39:1, 16:9, 4:3, adjusted for Full-SBS / Full-TB) and is both **movable** and **aspect-ratio-locked resizable**.
 - **XR-friendly dialogs & focus**: `DialogSurface`, `NuvioModalBottomSheet`, and player pickers render inside `SpatialDialog` or the right-side `Orbiter` with larger gaze/pinch targets (`>= 48.dp–60.dp`).
@@ -34,20 +35,23 @@ There is no separate app or game engine. On phones, tablets, and iOS, spatial co
 ## Phase 2 — Native XR Cinema Playback
 
 - **Stereoscopic 3D support** (ExoPlayer):
-  - Routes Media3 `ExoPlayer` directly to `SpatialExternalSurface` (`StereoMode.Mono`, `SideBySide`, `TopBottom`, `MultiviewLeftPrimary`) with `SpatialExternalSurfaceProtection.Protected` when ClearKey DRM is active.
+  - Routes Media3 `ExoPlayer` directly to `SpatialExternalSurface` (`StereoMode.Mono`, `SideBySide`, `TopBottom`, `MultiviewLeftPrimary`, `MultiviewRightPrimary`) with `SpatialExternalSurfaceProtection.Protected` when ClearKey DRM is active.
   - Preserves **IntroDB skip**, **addon/embedded subtitles**, **libass (`AssSubtitleSurfaceView`)**, **Trakt/Simkl scrobbling**, **exact resume progress**, and **auto-next-episode playback** because `PlatformPlayerSurface` stays mounted across Home Space ↔ Full Space transitions.
-  - Subtitles render in a transparent inside-bottom `Orbiter` so they stay crisp and are never split across stereoscopic eyes.
-  - When `libmpv` is active, playback stays inside `SpatialMainPanel` with floating Orbiters and displays a quick switch-to-ExoPlayer hint inside XR Cinema settings.
-- **3D auto-detection tags**:
-  - **MV-HEVC / Spatial**: `mv-hevc`, `mvhevc`, `spatial video`, `hvc1.2`, `multiview`, `mvc`
-  - **Full SBS**: `full-sbs`, `fullsbs`, `fsbs`, `f-sbs`
-  - **Half SBS**: `half-sbs`, `halfsbs`, `hsbs`, `h-sbs`, `3d-sbs`, `side-by-side`
-  - **Full Top-Bottom**: `full-ou`, `full-tb`, `full-tab`, `fou`, `ftb`, `ftab`, `f-ou`, `f-tb`, `f-tab`
-  - **Half Top-Bottom**: `half-ou`, `half-tb`, `half-tab`, `hou`, `htb`, `htab`, `h-ou`, `h-tb`, `h-tab`, `3d-ou`, `3d-tb`, `over-under`, `top-bottom`, `t&b`
-  - **Generic `sbs`**: promoted to Full-SBS when frame aspect ratio `>= 2.8`, otherwise Half-SBS.
-  - **Generic `ou` / `tb` / `tab`**: only matched when paired with `3d`, `stereo`, or `stereoscopic` (promoted to Full-TB when frame aspect ratio `<= 1.15`).
+  - Subtitles render on a transparent layer in front of the video, so they are never split across stereoscopic eyes. ASS subtitles always use the overlay renderer on a headset for the same reason.
+  - When `libmpv` is active, playback stays inside `SpatialMainPanel` with floating Orbiters and the 3D row of the Screen tray offers to switch to ExoPlayer.
+- **3D detection**, in this order:
+  1. What the file says: the stereo mode of MKV and MP4, and MV-HEVC. MV-HEVC only counts when the decoder in use puts
+     out both pictures (`VideoStereoPacking.kt`). Media3 falls back to an ordinary HEVC decoder, which drops the second
+     one, and Android XR then shows a blank right eye.
+  2. Its name: `HSBS`, `Full-SBS`, `side by side`, `HOU`, `HTAB`, `over-under`, `top-bottom` and so on. `SBS`, `OU`, `TB`
+     and `TAB` alone need `3D` next to them (`SBS` is a TV network as well) or, for `SBS`, a frame that is twice as wide.
+  3. Whether each eye has a full frame follows from the shape of the frame: from 2.8:1 side by side, up to 1.25:1 top
+     and bottom.
+  - The viewer can override it for the current video. There is no saved default: it would split every 2D film after a 3D
+    one. None of this turns 2D into 3D. Android XR can do that by itself (Settings → Advanced settings → Labs →
+    auto-spatialization), for ordinary windows.
 - **Theater focus & dimming**:
-  - Screen tray & settings dialog between `Passthrough`, `Dimmed Theater` (adjustable passthrough opacity `0–85%`), and `Cinema Dark`.
+  - Screen tray: `Passthrough`, `Dimmed Theater` (with a slider for the light of the room, `0–85%`), and `Cinema Dark`.
 - **Screen-anchored spatial audio**:
   - Sets `C.SPATIALIZATION_BEHAVIOR_AUTO` on Media3 `AudioAttributes`, avoids automatic Bluetooth 2.0 stereo downmix on XR headsets when spatial audio is enabled, and attaches `SpatialAudioTrackBuilder.setPointSourceParams(...)` inside a `DefaultAudioTrackProvider` (compatible with bundled Media3 1.8.0) anchored to the cinema `SurfaceEntity` / `mainPanelEntity`.
 
@@ -72,6 +76,10 @@ moves. `XrControlDeckTest` saves images of it to `composeApp/build/xr-screens`.
 | Rule | Value | Where |
 | --- | --- | --- |
 | Smallest target | 60dp (Android XR asks for 56dp), 8dp apart | `XrGlass` |
+| Largest screen | 5000 x 2820dp (libmpv: 2560 x 1800dp, the most Android XR draws for a window) | `XrCinemaSizing` |
+| Controls of a screen whose edge is more than 30° away | 25° from the middle, on the video | `pulledIntoViewDp` |
+| Moving and resizing | Left to the handles of Android XR, which stop at 5m. No buttons for it | `XrPlacedScreen` |
+| Subtitle layer | At most 2560 x 1440px, enlarged with the screen | `XrCinemaPlayer.android.kt` |
 | Gap between a panel and its orbiters | 20dp | `XrCinemaSizing.ORBITER_GAP_DP` |
 | Size of the app on a headset | 115%, so the smallest labels reach about 14dp | `XR_UI_SCALE` |
 | Size of the playback controls | 100% on the Compact screen to 130% on IMAX | `XrCinemaSizing.controlScale` |
@@ -94,7 +102,17 @@ Found by reading the sources of `androidx.xr.compose` 1.0.0-rc02 and SceneCore 1
 - **Orbiters can't be larger than their panel.** A portrait video gets a narrow deck.
 - **`SpatialDialog` has no window to fill.** `fillMaxWidth()` before a maximum width makes it 7800px wide.
 - **`ResizePolicy.system` keeps the dragged size** for as long as the modifier exists, whatever size the layout asks
-  for later.
+  for later. With `ResizePolicy.custom`, only apply the size at the end: the system hides the content while dragging.
+- **A `Subspace` limits what is in it to the size Android XR recommends**, silently. `width()` and `height()` beyond that
+  give a screen of the wrong shape, and everything laid out for the size it should have misses it: subtitles ended up
+  below the picture. Use `requiredWidth()` and `requiredHeight()`.
+- **A panel forgets where it was dragged to** when it leaves the composition. Its replacement appears where the system
+  first showed the app, which may be behind the viewer. `XrPlacedScreen` carries the place over.
+- **Laying out a resizable panel resets the outline** the viewer is dragging. So nothing that changes with the playback
+  position may be a parameter of `CinemaScene`. A `derivedStateOf` on a state that is written during composition doesn't
+  help: Compose then recomposes its readers whether the result changed or not.
+- **Backdrop blur is expensive.** The window has several times the pixels of a phone, and a headset less time for each
+  frame. `rememberBackdropHazeState` turns it off.
 - **Every panel starts over with the density of the device.** `XrScaled` has to be inside each orbiter and dialog.
 
 ## Settings
@@ -102,7 +120,6 @@ Found by reading the sources of `androidx.xr.compose` 1.0.0-rc02 and SceneCore 1
 Go to **Settings → Playback → Player → ANDROID XR** (Android only):
 
 - **Auto-enter Full Space on playback**
-- **Default 3D playback mode**
 - **Theater focus mode**
 - **Cinema screen size** (`Compact`, `Standard`, `Cinema`, `IMAX`)
 - **Screen-anchored spatial audio**
@@ -118,20 +135,29 @@ XR preferences are stored locally per profile and excluded from cross-device syn
 # Verify Play Store distribution compilation
 ./gradlew :composeApp:compileAndroidMain -Pnuvio.android.distribution=playstore
 
-# Build full debug APK
-./gradlew :androidApp:assembleFullDebug -Pnuvio.android.distribution=full
+# Build an optimized APK, signed with the debug key. Use this one on a headset.
+./gradlew :androidApp:assembleFullBenchmark -Pnuvio.android.distribution=full
 ```
+
+Don't judge how smooth it is by `assembleFullDebug`: Android runs debuggable apps without optimization, and Compose is
+several times slower there. Both builds have the same app id and update each other.
+
+`HeadsetTestBase` runs the real layout on the fake headset of the Jetpack XR SDK: where panels are, how large they are,
+and what happens when they are dragged. `XrCinemaSceneTest` uses it. It draws nothing and has no compositor, so speed
+and looks still need a headset.
 
 ### Android XR Emulator Verification
 
 1. Create an **Android XR Emulator** AVD in Android Studio (API 34+ / XR system image).
-2. Install `androidApp/build/outputs/apk/full/debug/androidApp-full-debug.apk`.
+2. Install `androidApp/build/outputs/apk/full/benchmark/androidApp-full-benchmark.apk`.
 3. Confirm the app launches in **Home Space** with the top-end **Full Space** pill visible.
 4. Enter Full Space (manually or by starting playback) and verify:
-   - Tab navigation moves to the bottom floating Orbiter.
+   - The navigation floats to the left on every screen: home, a search with the keyboard open, a title, its sources.
+   - Drag the app to the side and play something: the video opens there. Drag the video and close it: so does the app.
    - Dialogs and sheets open as `SpatialDialog` panels.
    - Cinema video resizes cleanly to 2.39:1 / 16:9 / 4:3 streams with Orbiters outside the frame.
-   - Toggle 3D mode (`H-SBS`, `F-SBS`, `H-TB`, `F-TB`, `MV-HEVC`), Theater dimming, Screen size, and Spatial Audio from the Screen tray. The 3D dialog has to appear in front of the video.
+   - Toggle 3D, the room, the size and spatial audio from the Screen tray. 3D needs a 3D file.
+   - Subtitles show at every size, from the smallest screen to one that fills the view.
    - Pinch and hold the video: it plays at 2x and returns to 1x on release. Do it once more and drop your hand out of view.
    - Drag the screen larger, then pick another size in the Screen tray.
    - Leave Full Space during playback. It must not come back by itself.
@@ -142,3 +168,5 @@ XR preferences are stored locally per profile and excluded from cross-device syn
 
 - The status pill of a watch party ("Waiting for …") is drawn in the main panel and can't be seen while ExoPlayer plays in Full Space. Its panel works.
 - Pausing doesn't show the description of the title in Full Space, as it does on a phone.
+- Six tests of `XrCinemaSceneTest` that drag something fail when the whole suite runs, as the fake headset doesn't
+  deliver the drag after certain other tests. They pass with `--tests '*xr*'`.

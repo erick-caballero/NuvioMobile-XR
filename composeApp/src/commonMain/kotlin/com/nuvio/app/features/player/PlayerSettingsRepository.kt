@@ -2,7 +2,6 @@ package com.nuvio.app.features.player
 
 import com.nuvio.app.core.build.AppFeaturePolicy
 import com.nuvio.app.core.xr.XrScreenSizePreset
-import com.nuvio.app.core.xr.XrStereoMode
 import com.nuvio.app.core.xr.XrTheaterEnvironmentMode
 import com.nuvio.app.features.player.skip.AutoSkipSegmentType
 import com.nuvio.app.features.player.skip.NextEpisodeThresholdMode
@@ -120,7 +119,6 @@ data class PlayerSettingsUiState(
     val xrTheaterEnvironmentMode: XrTheaterEnvironmentMode = XrTheaterEnvironmentMode.Dimmed,
     val xrPassthroughDimOpacity: Float = 0.25f,
     val xrSpatialAudioEnabled: Boolean = true,
-    val xrDefaultStereoMode: XrStereoMode = XrStereoMode.Auto,
     val xrScreenSizePreset: XrScreenSizePreset = XrScreenSizePreset.Cinema,
     val iosVideoOutputPreset: IosVideoOutputPreset = IosVideoOutputPreset.NativeEdr,
     val iosToneMappingMode: IosToneMappingMode = IosToneMappingMode.Auto,
@@ -246,7 +244,6 @@ object PlayerSettingsRepository {
     private var xrTheaterEnvironmentMode = XrTheaterEnvironmentMode.Dimmed
     private var xrPassthroughDimOpacity = 0.25f
     private var xrSpatialAudioEnabled = true
-    private var xrDefaultStereoMode = XrStereoMode.Auto
     private var xrScreenSizePreset = XrScreenSizePreset.Cinema
     private var iosVideoOutputPreset = IosVideoOutputPreset.NativeEdr
     private var iosToneMappingMode = IosToneMappingMode.Auto
@@ -360,7 +357,6 @@ object PlayerSettingsRepository {
         xrTheaterEnvironmentMode = XrTheaterEnvironmentMode.Dimmed
         xrPassthroughDimOpacity = 0.25f
         xrSpatialAudioEnabled = true
-        xrDefaultStereoMode = XrStereoMode.Auto
         xrScreenSizePreset = XrScreenSizePreset.Cinema
         iosVideoOutputPreset = IosVideoOutputPreset.NativeEdr
         iosToneMappingMode = IosToneMappingMode.Auto
@@ -556,7 +552,6 @@ object PlayerSettingsRepository {
         xrPassthroughDimOpacity = (PlayerSettingsStorage.loadXrPassthroughDimOpacity() ?: 0.25f)
             .coerceIn(0f, 1f)
         xrSpatialAudioEnabled = PlayerSettingsStorage.loadXrSpatialAudioEnabled() ?: true
-        xrDefaultStereoMode = XrStereoMode.fromStorage(PlayerSettingsStorage.loadXrDefaultStereoMode())
         xrScreenSizePreset = XrScreenSizePreset.fromStorage(PlayerSettingsStorage.loadXrScreenSizePreset())
         iosVideoOutputPreset = PlayerSettingsStorage.loadIosVideoOutputPreset()
             ?.let { runCatching { IosVideoOutputPreset.valueOf(it) }.getOrNull() }
@@ -1355,14 +1350,6 @@ object PlayerSettingsRepository {
         PlayerSettingsStorage.saveXrSpatialAudioEnabled(enabled)
     }
 
-    fun setXrDefaultStereoMode(mode: XrStereoMode) {
-        ensureLoaded()
-        if (xrDefaultStereoMode == mode) return
-        xrDefaultStereoMode = mode
-        publish()
-        PlayerSettingsStorage.saveXrDefaultStereoMode(mode.storageValue)
-    }
-
     fun setXrScreenSizePreset(preset: XrScreenSizePreset) {
         ensureLoaded()
         if (xrScreenSizePreset == preset) return
@@ -1626,7 +1613,6 @@ object PlayerSettingsRepository {
             xrTheaterEnvironmentMode = xrTheaterEnvironmentMode,
             xrPassthroughDimOpacity = xrPassthroughDimOpacity,
             xrSpatialAudioEnabled = xrSpatialAudioEnabled,
-            xrDefaultStereoMode = xrDefaultStereoMode,
             xrScreenSizePreset = xrScreenSizePreset,
             iosVideoOutputPreset = iosVideoOutputPreset,
             iosToneMappingMode = iosToneMappingMode,

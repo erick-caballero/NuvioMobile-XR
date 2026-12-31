@@ -15,34 +15,35 @@ data class XrCapabilitiesState(
     val isSpatialAudioEnabled: Boolean = false,
 )
 
-enum class XrStereoMode(
-    val storageValue: String,
-    val shortBadge: String,
-) {
-    Auto(storageValue = "auto", shortBadge = "3D AUTO"),
-    Mono(storageValue = "mono", shortBadge = "2D"),
-    HalfSideBySide(storageValue = "hsbs", shortBadge = "H-SBS"),
-    FullSideBySide(storageValue = "fsbs", shortBadge = "F-SBS"),
-    HalfTopBottom(storageValue = "htb", shortBadge = "H-TB"),
-    FullTopBottom(storageValue = "ftb", shortBadge = "F-TB"),
-    MvHevc(storageValue = "mvhevc", shortBadge = "MV-HEVC"),
-    ;
-
-    val isStereoscopic: Boolean
-        get() = this != Mono && this != Auto
-
-    companion object {
-        fun fromStorage(raw: String?): XrStereoMode =
-            entries.firstOrNull { it.storageValue.equals(raw?.trim(), ignoreCase = true) } ?: Auto
-    }
-}
-
-enum class XrResolvedStereoMode {
+/** How a frame carries the pictures of the two eyes. */
+enum class XrStereoPacking {
     Mono,
     SideBySide,
     TopBottom,
-    MvHevc,
+
+    /** Two separate pictures from an MV-HEVC decoder. Any other decoder leaves one eye without a picture. */
+    MultiviewLeftPrimary,
+    MultiviewRightPrimary,
 }
+
+/**
+ * @param fullSize each eye has a full frame, so the video is twice as wide or tall as the picture.
+ * Otherwise both are squeezed into one frame of the normal shape.
+ */
+@Immutable
+data class XrStereoFormat(
+    val packing: XrStereoPacking = XrStereoPacking.Mono,
+    val fullSize: Boolean = false,
+) {
+    val isStereoscopic: Boolean get() = packing != XrStereoPacking.Mono
+
+    companion object {
+        val Mono = XrStereoFormat()
+    }
+}
+
+/** What the viewer picked for the current video. */
+enum class XrStereoChoice { Auto, Mono, SideBySide, TopBottom }
 
 enum class XrTheaterEnvironmentMode(
     val storageValue: String,

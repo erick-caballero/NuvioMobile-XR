@@ -157,13 +157,15 @@ internal class SidecarSubtitleController(
     }
 
     fun bindSubtitleView(subtitleView: SubtitleView?) {
+        val previousView = exoSubtitleViewRef?.get()
         exoSubtitleViewRef = subtitleView?.let { WeakReference(it) }
-        if (subtitleView == null && activeSidecarSubtitleKey != null) {
-            return
+        if (subtitleView == null || activeSidecarSubtitleKey == null) return
+        if (subtitleView !== previousView) {
+            // The subtitle moves along to the new view, which has to accept its cues and hasn't shown any yet.
+            subtitleView.setTag(R.id.player_view_sidecar_generation_tag, activeSidecarGeneration)
+            synchronized(sidecarCursorLock) { lastSidecarCueSignature = null }
         }
-        if (activeSidecarSubtitleKey != null && sidecarTimedCues.isNotEmpty()) {
-            renderSidecarCuesAtCurrentPosition()
-        }
+        if (sidecarTimedCues.isNotEmpty()) renderSidecarCuesAtCurrentPosition()
     }
 
     fun stopSidecarAddonSubtitle(clearView: Boolean = true) {

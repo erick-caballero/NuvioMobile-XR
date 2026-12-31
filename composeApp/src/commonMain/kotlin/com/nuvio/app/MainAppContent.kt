@@ -50,6 +50,10 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigation3.ui.NavDisplay
+import com.nuvio.app.core.ui.rememberBackdropHazeState
+import com.nuvio.app.core.ui.rememberPlatformBack
+import com.nuvio.app.core.xr.LocalXrCapabilities
+import com.nuvio.app.core.xr.LocalXrCinemaModeActive
 import com.nuvio.app.features.simkl.SimklSyncRepository
 import com.nuvio.app.features.simkl.SimklMutationRepository
 import com.nuvio.app.features.simkl.activeRewatchSessionId
@@ -203,7 +207,6 @@ import com.nuvio.app.features.watchprogress.nextUpDismissKey
 import com.nuvio.app.features.watchprogress.toContinueWatchingItem
 import com.nuvio.app.navigation.*
 import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.rememberHazeState
 import com.nuvio.app.features.servers.ServerRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -302,7 +305,7 @@ internal fun MainAppContent(
         var showExitConfirmation by rememberSaveable { mutableStateOf(false) }
         var selectedPosterActionTarget by remember { mutableStateOf<PosterActionTarget?>(null) }
         var selectedPosterAnchor by remember { mutableStateOf<PosterZoomAnchor?>(null) }
-        val posterOverlayHazeState = rememberHazeState()
+        val posterOverlayHazeState = rememberBackdropHazeState()
         var selectedContinueWatchingForActions by remember { mutableStateOf<ContinueWatchingItem?>(null) }
         var selectedContinueWatchingZoomAnchor by remember { mutableStateOf<PosterZoomAnchor?>(null) }
         val libraryDisintegrationRequests = remember { DisintegrationRequestController<String>() }
@@ -2214,6 +2217,29 @@ internal fun MainAppContent(
                     .align(Alignment.BottomCenter)
                     .zIndex(15f),
             )
+
+            val cinemaActive = LocalXrCinemaModeActive.current?.value == true
+            if (LocalXrCapabilities.current.isSpatialUiEnabled && !cinemaActive && currentRoute !is PlayerRoute &&
+                (initialHomeReady || currentRoute !is TabsRoute)
+            ) {
+                val platformBack = rememberPlatformBack()
+                XrNavigationOrbiter(
+                    selectedTab = selectedTab,
+                    canGoBack = currentRoute !is TabsRoute || selectedTab != AppScreenTab.Home,
+                    onBack = { platformBack?.invoke() ?: navController.popBackStack() },
+                    onTabSelected = { tab ->
+                        if (currentRoute is TabsRoute) {
+                            handleRootTabClick(tab)
+                        } else {
+                            navController.navigate(TabsRoute) {
+                                launchSingleTop = true
+                                popUpTo<TabsRoute>()
+                            }
+                            activateTab(tab)
+                        }
+                    },
+                )
+            }
 
             NuvioToastHost(
                 modifier = Modifier

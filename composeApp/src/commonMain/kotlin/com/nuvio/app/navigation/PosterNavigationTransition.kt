@@ -29,6 +29,7 @@ import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.ui.NavDisplay
 import com.nuvio.app.core.ui.PosterOpenMotion
+import com.nuvio.app.core.xr.LocalXrCapabilities
 
 internal fun posterNavigationEntry(
     key: NavKey,
@@ -58,6 +59,8 @@ private fun PosterNavigationEntry(
     val outgoing = request != null && route == request.from
     PosterNavigationMotion(request, incoming, outgoing, state)
     val openingRequest = remember { request?.takeIf { incoming } }
+    // A whole window full of blur is more than a headset can draw in a frame.
+    val canBlur = !LocalXrCapabilities.current.isXrDevice
 
     Box(
         modifier = Modifier.fillMaxSize().onGloballyPositioned { coordinates ->
@@ -77,7 +80,11 @@ private fun PosterNavigationEntry(
                     val radius = PosterOpenMotion.blurRadiusForSigma(
                         PosterOpenMotion.backgroundBlurSigmaDp(request.elapsedMillis).dp.toPx(),
                     )
-                    renderEffect = if (alpha > 0f && radius > 0.1f) BlurEffect(radius, radius, TileMode.Clamp) else null
+                    renderEffect = if (canBlur && alpha > 0f && radius > 0.1f) {
+                        BlurEffect(radius, radius, TileMode.Clamp)
+                    } else {
+                        null
+                    }
                 } else if (incoming && size.width > 0f && size.height > 0f) {
                     val end = request.viewportBounds
                     val bounds = PosterOpenMotion.bounds(request.anchor.boundsInRoot, end, request.elapsedMillis)

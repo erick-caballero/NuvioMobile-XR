@@ -17,6 +17,7 @@ import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -88,6 +89,7 @@ import androidx.xr.scenecore.SurfaceEntity
 import androidx.xr.scenecore.scene
 import com.nuvio.app.core.xr.LocalXrCapabilities
 import com.nuvio.app.features.player.xr.LocalXrPlaybackBridge
+import com.nuvio.app.features.player.xr.stereoPacking
 import com.nuvio.app.features.audiosync.AudioSyncFallback
 import com.nuvio.app.features.audiosync.AudioSyncSettings
 import com.nuvio.app.features.audiosync.AudioSyncTaps
@@ -290,7 +292,9 @@ private fun ExoPlayerSurface(
         normalizeStreamType(streamType)
     }
     val useLibass = playerSettings.useLibass
-    val libassRenderMode = playerSettings.libassRenderMode
+    // Drawn into the frames, subtitles would be split between the eyes in 3D, and the video would stay black on
+    // the cinema screen, whose size Media3 doesn't know.
+    val libassRenderMode = if (LocalXrCapabilities.current.isXrDevice) "OVERLAY" else playerSettings.libassRenderMode
     val playerSourceKey = listOf(
         sourceUrl,
         sourceAudioUrl.orEmpty(),
@@ -556,7 +560,9 @@ private fun ExoPlayerSurface(
                 else subtitlePresenter.present(cues, format?.sampleMimeType != MimeTypes.TEXT_SSA && format?.codecs != MimeTypes.TEXT_SSA)
             },
             videoBoundsFractionProvider = {
-                playerViewRef?.videoBoundsFraction(latestVideoAspectRatio.value)
+                // The cinema screen has the shape of the video, so there are no bars to leave out.
+                playerViewRef?.takeIf { latestXrBridge.value?.isCinemaActive != true }
+                    ?.videoBoundsFraction(latestVideoAspectRatio.value)
             },
             audioTrackProvider = xrAudioTrackProvider,
         )
@@ -642,7 +648,7 @@ private fun ExoPlayerSurface(
                 // detects a selected ASS track, it flips to true which triggers a
                 // player rebuild via the remember key.
                 if (videoEffectsNeeded) {
-                    val effectiveMode = if (playerSettings.tunnelingEnabled) "OVERLAY" else playerSettings.libassRenderMode
+                    val effectiveMode = if (playerSettings.tunnelingEnabled) "OVERLAY" else libassRenderMode
                     if (effectiveMode != "OVERLAY") {
                         builtPlayer.getAssHandlerCompat()?.let { handler ->
                             builtPlayer.setVideoEffects(
@@ -692,8 +698,10 @@ private fun ExoPlayerSurface(
         )
     }
 
+    val videoDecoderName = remember(exoPlayer) { AtomicReference<String?>(null) }
+
     fun dispatchExoPlayerSnapshot() {
-        val snapshot = exoPlayer.snapshot().withFractionResumeHold(fractionResume)
+        val snapshot = exoPlayer.snapshot(videoDecoderName.get()).withFractionResumeHold(fractionResume)
         latestOnSnapshot.value(snapshot)
         nowPlayingController.syncPlayback(snapshot)
     }
@@ -995,7 +1003,7 @@ private fun ExoPlayerSurface(
             }
 
             override fun onVideoSizeChanged(videoSize: VideoSize) {
-                latestOnSnapshot.value(exoPlayer.snapshot().withFractionResumeHold(fractionResume))
+                latestOnSnapshot.value(exoPlayer.snapshot(videoDecoderName.get()).withFractionResumeHold(fractionResume))
                 if (videoSize.width > 0 && videoSize.height > 0) {
                     videoAspectRatio = videoSize.width.toFloat() / videoSize.height.toFloat()
                 }
@@ -1106,6 +1114,7 @@ private fun ExoPlayerSurface(
                 initializedTimestampMs: Long,
                 initializationDurationMs: Long,
             ) {
+                videoDecoderName.set(decoderName)
                 UsenetPlayback.markStartup(sourceUrl, "decoder_ready")
                 UsenetPlayback.markStartupValue(sourceUrl, "decoder_init_duration", initializationDurationMs)
             }
@@ -1603,7 +1612,7 @@ private fun ExoPlayerSurface(
                         useLibass &&
                         (libassRenderMode == "OVERLAY" || playerSettings.tunnelingEnabled) &&
                         assHandler != null
-                    ) {
+                    ) key(assHandler) {
                         AndroidView(
                             modifier = Modifier.fillMaxSize(),
                             factory = { ctx ->
@@ -3107,7 +3116,7 @@ private const val MPV_SUBTITLE_FONT_SIZE_MIN = 36
 private const val MPV_SUBTITLE_FONT_SIZE_MAX = 183
 private const val MPV_SUBTITLE_OUTLINE_SIZE_SCALE = 1.5
 
-private fun ExoPlayer.snapshot(): PlayerPlaybackSnapshot {
+private fun ExoPlayer.snapshot(videoDecoderName: String?): PlayerPlaybackSnapshot {
     val (videoWidth, videoHeight) = videoDimensions()
     val isLoading = playbackState == Player.STATE_IDLE || playbackState == Player.STATE_BUFFERING
     return PlayerPlaybackSnapshot(
@@ -3122,6 +3131,7 @@ private fun ExoPlayer.snapshot(): PlayerPlaybackSnapshot {
         playbackSpeed = playbackParameters.speed,
         videoWidth = videoWidth,
         videoHeight = videoHeight,
+        stereoPacking = videoFormat?.stereoPacking(videoDecoderName),
     )
 }
 

@@ -18,7 +18,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.xr.XrScreenSizePreset
-import com.nuvio.app.core.xr.XrStereoMode
 import com.nuvio.app.core.xr.XrTheaterEnvironmentMode
 import com.nuvio.app.features.player.AndroidPlaybackEngine
 import com.nuvio.app.features.player.ExternalPlayerApp
@@ -38,7 +37,6 @@ internal fun PlaybackPlayerSettings(
     var showExternalPlayerDialog by remember { mutableStateOf(false) }
     var showExternalPlayerAppDialog by remember { mutableStateOf(false) }
     var showPlaybackEngineDialog by remember { mutableStateOf(false) }
-    var showXrStereoDialog by remember { mutableStateOf(false) }
     var showXrTheaterModeDialog by remember { mutableStateOf(false) }
     var showXrScreenSizeDialog by remember { mutableStateOf(false) }
     val availableExternalPlayers = ExternalPlayerPlatform.availablePlayers()
@@ -143,13 +141,6 @@ internal fun PlaybackPlayerSettings(
                     )
                     SettingsGroupDivider(isTablet = isTablet)
                     SettingsNavigationRow(
-                        title = stringResource(Res.string.xr_default_stereo_title),
-                        description = stringResource(settings.xrDefaultStereoMode.labelRes()),
-                        isTablet = isTablet,
-                        onClick = { showXrStereoDialog = true },
-                    )
-                    SettingsGroupDivider(isTablet = isTablet)
-                    SettingsNavigationRow(
                         title = stringResource(Res.string.xr_theater_mode_title),
                         description = stringResource(settings.xrTheaterEnvironmentMode.labelRes()),
                         isTablet = isTablet,
@@ -206,17 +197,6 @@ internal fun PlaybackPlayerSettings(
                 showPlaybackEngineDialog = false
             },
             onDismiss = { showPlaybackEngineDialog = false },
-        )
-    }
-
-    if (showXrStereoDialog) {
-        XrDefaultStereoDialog(
-            selectedMode = settings.xrDefaultStereoMode,
-            onModeSelected = { mode ->
-                PlayerSettingsRepository.setXrDefaultStereoMode(mode)
-                showXrStereoDialog = false
-            },
-            onDismiss = { showXrStereoDialog = false },
         )
     }
 
@@ -368,26 +348,6 @@ private fun PlaybackEngineDialog(
     }
 }
 
-private fun XrStereoMode.labelRes() = when (this) {
-    XrStereoMode.Auto -> Res.string.xr_stereo_mode_auto
-    XrStereoMode.Mono -> Res.string.xr_stereo_mode_mono
-    XrStereoMode.HalfSideBySide -> Res.string.xr_stereo_mode_hsbs
-    XrStereoMode.FullSideBySide -> Res.string.xr_stereo_mode_fsbs
-    XrStereoMode.HalfTopBottom -> Res.string.xr_stereo_mode_htb
-    XrStereoMode.FullTopBottom -> Res.string.xr_stereo_mode_ftb
-    XrStereoMode.MvHevc -> Res.string.xr_stereo_mode_mvhevc
-}
-
-private fun XrStereoMode.descRes() = when (this) {
-    XrStereoMode.Auto -> Res.string.xr_stereo_mode_auto_desc
-    XrStereoMode.Mono -> Res.string.xr_stereo_mode_mono_desc
-    XrStereoMode.HalfSideBySide -> Res.string.xr_stereo_mode_hsbs_desc
-    XrStereoMode.FullSideBySide -> Res.string.xr_stereo_mode_fsbs_desc
-    XrStereoMode.HalfTopBottom -> Res.string.xr_stereo_mode_htb_desc
-    XrStereoMode.FullTopBottom -> Res.string.xr_stereo_mode_ftb_desc
-    XrStereoMode.MvHevc -> Res.string.xr_stereo_mode_mvhevc_desc
-}
-
 private fun XrTheaterEnvironmentMode.labelRes() = when (this) {
     XrTheaterEnvironmentMode.Passthrough -> Res.string.xr_theater_mode_passthrough
     XrTheaterEnvironmentMode.Dimmed -> Res.string.xr_theater_mode_dimmed
@@ -405,38 +365,6 @@ private fun XrScreenSizePreset.labelRes() = when (this) {
     XrScreenSizePreset.Standard -> Res.string.xr_screen_size_standard
     XrScreenSizePreset.Cinema -> Res.string.xr_screen_size_cinema
     XrScreenSizePreset.Imax -> Res.string.xr_screen_size_imax
-}
-
-@Composable
-private fun XrDefaultStereoDialog(
-    selectedMode: XrStereoMode,
-    onModeSelected: (XrStereoMode) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    DialogSurface(
-        onDismissRequest = onDismiss,
-        title = stringResource(Res.string.xr_default_stereo_title),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            XrStereoMode.entries.forEach { mode ->
-                DialogOption(
-                    text = stringResource(mode.labelRes()),
-                    description = stringResource(mode.descRes()),
-                    selected = mode == selectedMode,
-                    onClick = { onModeSelected(mode) },
-                )
-            }
-        }
-        DialogButtons {
-            DialogButton(
-                text = stringResource(Res.string.action_done),
-                onClick = onDismiss,
-            )
-        }
-    }
 }
 
 @Composable

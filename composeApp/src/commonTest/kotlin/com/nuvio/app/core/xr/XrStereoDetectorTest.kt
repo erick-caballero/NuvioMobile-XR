@@ -4,140 +4,85 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class XrStereoDetectorTest {
+    private val halfSbs = XrStereoFormat(XrStereoPacking.SideBySide)
+    private val fullSbs = XrStereoFormat(XrStereoPacking.SideBySide, fullSize = true)
+    private val halfTb = XrStereoFormat(XrStereoPacking.TopBottom)
+    private val fullTb = XrStereoFormat(XrStereoPacking.TopBottom, fullSize = true)
+
+    private fun detect(name: String, width: Int = 1920, height: Int = 1080, packing: XrStereoPacking? = null) =
+        XrStereoDetector.detect(packing, listOf(name), width, height)
+
     @Test
-    fun detectsHalfSideBySideTags() {
-        assertEquals(
-            XrStereoMode.HalfSideBySide,
-            XrStereoDetector.detect(filename = "Movie.2025.1080p.3D.HSBS.BluRay.x264.mkv"),
+    fun readsTheNamesOf3dReleases() {
+        val names = mapOf(
+            "Movie.2025.1080p.3D.HSBS.BluRay.x264.mkv" to halfSbs,
+            "Avatar (H-SBS) 1080p" to halfSbs,
+            "Half.SBS • TrueHD" to halfSbs,
+            "Demo.3D.SBS.mp4" to halfSbs,
+            "Side-By-Side 3D" to halfSbs,
+            "Dune.2160p.FSBS.HEVC.mkv" to fullSbs,
+            "Gravity Full-SBS 3D" to fullSbs,
+            "Movie.1080p.3D.HTAB.BluRay.mkv" to halfTb,
+            "Movie.H-OU.1080p.mkv" to halfTb,
+            "Movie.3D.OU.1080p.mkv" to halfTb,
+            "Top-Bottom 3D" to halfTb,
+            "IMAX.FTAB.1920x2160.mkv" to fullTb,
+            "IMAX.Full-OU.mkv" to fullTb,
         )
-        assertEquals(
-            XrStereoMode.HalfSideBySide,
-            XrStereoDetector.detect(streamTitle = "Avatar (H-SBS) 1080p"),
-        )
-        assertEquals(
-            XrStereoMode.HalfSideBySide,
-            XrStereoDetector.detect(streamSubtitle = "Half.SBS • TrueHD"),
-        )
-        assertEquals(
-            XrStereoMode.HalfSideBySide,
-            XrStereoDetector.detect(filename = "Demo.3D.SBS.mp4", videoWidth = 1920, videoHeight = 1080),
-        )
-        assertEquals(
-            XrStereoMode.HalfSideBySide,
-            XrStereoDetector.detect(streamSubtitle = "Side-By-Side 3D"),
-        )
+        names.forEach { (name, expected) -> assertEquals(expected, detect(name), name) }
     }
 
     @Test
-    fun detectsFullSideBySideTagsAndPromotesWideSbs() {
-        assertEquals(
-            XrStereoMode.FullSideBySide,
-            XrStereoDetector.detect(filename = "Dune.2160p.FSBS.HEVC.mkv"),
-        )
-        assertEquals(
-            XrStereoMode.FullSideBySide,
-            XrStereoDetector.detect(streamTitle = "Gravity Full-SBS 3D"),
-        )
-        assertEquals(
-            XrStereoMode.FullSideBySide,
-            XrStereoDetector.detect(
-                filename = "Concert.3D.SBS.mp4",
-                videoWidth = 3840,
-                videoHeight = 1080,
-            ),
-        )
+    fun theFrameTellsWhetherEachEyeHasAFullPicture() {
+        assertEquals(fullSbs, detect("Concert.3D.SBS.mp4", 3840, 1080))
+        assertEquals(fullSbs, detect("Mislabeled.3D.HSBS.mkv", 3840, 1080))
+        assertEquals(halfSbs, detect("Scope.3D.HSBS.mkv", 1920, 804))
+        assertEquals(fullTb, detect("Documentary.3D.TB.mkv", 1920, 2160))
+        assertEquals(fullTb, detect("Scope.3D.OU.mkv", 1920, 1608))
     }
 
     @Test
-    fun detectsHalfAndFullTopBottomTags() {
-        assertEquals(
-            XrStereoMode.HalfTopBottom,
-            XrStereoDetector.detect(filename = "Movie.1080p.3D.HTAB.BluRay.mkv"),
-        )
-        assertEquals(
-            XrStereoMode.HalfTopBottom,
-            XrStereoDetector.detect(filename = "Movie.H-OU.1080p.mkv"),
-        )
-        assertEquals(
-            XrStereoMode.HalfTopBottom,
-            XrStereoDetector.detect(filename = "Movie.3D.OU.1080p.mkv", videoWidth = 1920, videoHeight = 1080),
-        )
-        assertEquals(
-            XrStereoMode.HalfTopBottom,
-            XrStereoDetector.detect(streamSubtitle = "Top-Bottom 3D"),
-        )
-        assertEquals(
-            XrStereoMode.FullTopBottom,
-            XrStereoDetector.detect(filename = "IMAX.FTAB.1920x2160.mkv"),
-        )
-        assertEquals(
-            XrStereoMode.FullTopBottom,
-            XrStereoDetector.detect(filename = "IMAX.Full-OU.mkv"),
-        )
-        assertEquals(
-            XrStereoMode.FullTopBottom,
-            XrStereoDetector.detect(
-                filename = "Documentary.3D.TB.mkv",
-                videoWidth = 1920,
-                videoHeight = 2160,
-            ),
-        )
-    }
-
-    @Test
-    fun detectsMvHevcAndSpatialVideo() {
-        assertEquals(
-            XrStereoMode.MvHevc,
-            XrStereoDetector.detect(filename = "Clip.MV-HEVC.2160p.mov"),
-        )
-        assertEquals(
-            XrStereoMode.MvHevc,
-            XrStereoDetector.detect(streamTitle = "Spatial Video Demo"),
-        )
-        assertEquals(
-            XrStereoMode.MvHevc,
-            XrStereoDetector.detect(videoCodec = "hvc1.2.4.L153.B0"),
-        )
-        assertEquals(
-            XrStereoMode.MvHevc,
-            XrStereoDetector.detect(filename = "BluRay.3D.MVC.iso"),
-        )
-    }
-
-    @Test
-    fun avoidsFalsePositivesOnOrdinaryTitles() {
-        val ordinaryTitles = listOf(
+    fun ordinaryVideosStayFlat() {
+        val names = listOf(
             "YouTube.Documentary.1080p.mkv",
             "About.Time.2013.2160p.UHD.mkv",
             "Outlander.S01E01.1080p.WEB-DL.mkv",
             "The.Table.2024.1080p.mkv",
             "Obsidian.Horizon.2025.4K.mkv",
             "Standard.2D.Movie.1080p.mkv",
+            "Korean.Drama.E05.SBS.1080p.WEB-DL.mkv",
         )
-        ordinaryTitles.forEach { title ->
-            assertEquals(XrStereoMode.Mono, XrStereoDetector.detect(filename = title), "False positive for $title")
+        names.forEach { assertEquals(XrStereoFormat.Mono, detect(it), it) }
+    }
+
+    /** The headset leaves the right eye without a picture when it is told to expect a second one that never comes. */
+    @Test
+    fun aNameAloneNeverPromisesTwoPicturesFromTheDecoder() {
+        listOf("Clip.MV-HEVC.2160p.mov", "Spatial Video Demo", "BluRay.3D.MVC.mkv").forEach { name ->
+            assertEquals(XrStereoFormat.Mono, detect(name), name)
         }
+        assertEquals(
+            XrStereoFormat(XrStereoPacking.MultiviewLeftPrimary),
+            detect("Holiday.mov", packing = XrStereoPacking.MultiviewLeftPrimary),
+        )
     }
 
     @Test
-    fun resolvesAutoAndManualOverridesAndMapsSurfaceModes() {
-        assertEquals(
-            XrStereoMode.HalfSideBySide,
-            XrStereoDetector.resolve(selected = XrStereoMode.Auto, detected = XrStereoMode.HalfSideBySide),
-        )
-        assertEquals(
-            XrStereoMode.Mono,
-            XrStereoDetector.resolve(selected = XrStereoMode.Auto, detected = XrStereoMode.Auto),
-        )
-        assertEquals(
-            XrStereoMode.FullTopBottom,
-            XrStereoDetector.resolve(selected = XrStereoMode.FullTopBottom, detected = XrStereoMode.Mono),
-        )
-        assertEquals(XrResolvedStereoMode.Mono, XrStereoDetector.toSurfaceStereoMode(XrStereoMode.Mono))
-        assertEquals(XrResolvedStereoMode.SideBySide, XrStereoDetector.toSurfaceStereoMode(XrStereoMode.HalfSideBySide))
-        assertEquals(XrResolvedStereoMode.SideBySide, XrStereoDetector.toSurfaceStereoMode(XrStereoMode.FullSideBySide))
-        assertEquals(XrResolvedStereoMode.TopBottom, XrStereoDetector.toSurfaceStereoMode(XrStereoMode.HalfTopBottom))
-        assertEquals(XrResolvedStereoMode.TopBottom, XrStereoDetector.toSurfaceStereoMode(XrStereoMode.FullTopBottom))
-        assertEquals(XrResolvedStereoMode.MvHevc, XrStereoDetector.toSurfaceStereoMode(XrStereoMode.MvHevc))
+    fun theFileKnowsBetterThanItsName() {
+        assertEquals(halfTb, detect("Movie.3D.HSBS.mkv", packing = XrStereoPacking.TopBottom))
+        // Many tools write "not 3D" without looking, so a clear name still counts.
+        assertEquals(halfSbs, detect("Movie.3D.HSBS.mkv", packing = XrStereoPacking.Mono))
+    }
+
+    @Test
+    fun theViewerCanOverrideIt() {
+        fun resolve(choice: XrStereoChoice, detected: XrStereoFormat, width: Int = 1920, height: Int = 1080) =
+            XrStereoDetector.resolve(choice, detected, width, height)
+        assertEquals(halfSbs, resolve(XrStereoChoice.Auto, halfSbs))
+        assertEquals(XrStereoFormat.Mono, resolve(XrStereoChoice.Mono, halfSbs))
+        assertEquals(halfSbs, resolve(XrStereoChoice.SideBySide, XrStereoFormat.Mono))
+        assertEquals(fullSbs, resolve(XrStereoChoice.SideBySide, XrStereoFormat.Mono, 3840, 1080))
+        assertEquals(fullTb, resolve(XrStereoChoice.TopBottom, XrStereoFormat.Mono, 1920, 2160))
+        assertEquals(fullTb, resolve(XrStereoChoice.TopBottom, fullTb, 0, 0))
     }
 }

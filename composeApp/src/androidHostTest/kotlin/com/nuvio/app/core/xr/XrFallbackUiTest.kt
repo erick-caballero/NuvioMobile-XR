@@ -81,7 +81,6 @@ class XrFallbackUiTest {
         PlayerSettingsRepository.setXrTheaterEnvironmentMode(XrTheaterEnvironmentMode.CinemaDark)
         PlayerSettingsRepository.setXrPassthroughDimOpacity(0.45f)
         PlayerSettingsRepository.setXrSpatialAudioEnabled(false)
-        PlayerSettingsRepository.setXrDefaultStereoMode(XrStereoMode.FullSideBySide)
         PlayerSettingsRepository.setXrScreenSizePreset(XrScreenSizePreset.Imax)
 
         val savedState = PlayerSettingsRepository.uiState.value
@@ -89,7 +88,6 @@ class XrFallbackUiTest {
         assertEquals(XrTheaterEnvironmentMode.CinemaDark, savedState.xrTheaterEnvironmentMode)
         assertEquals(0.45f, savedState.xrPassthroughDimOpacity, 0.001f)
         assertFalse(savedState.xrSpatialAudioEnabled)
-        assertEquals(XrStereoMode.FullSideBySide, savedState.xrDefaultStereoMode)
         assertEquals(XrScreenSizePreset.Imax, savedState.xrScreenSizePreset)
 
         // Reset in-memory state and reload from SharedPreferences to verify persistence round-trip.
@@ -102,7 +100,6 @@ class XrFallbackUiTest {
         assertEquals(XrTheaterEnvironmentMode.CinemaDark, reloadedState.xrTheaterEnvironmentMode)
         assertEquals(0.45f, reloadedState.xrPassthroughDimOpacity, 0.001f)
         assertFalse(reloadedState.xrSpatialAudioEnabled)
-        assertEquals(XrStereoMode.FullSideBySide, reloadedState.xrDefaultStereoMode)
         assertEquals(XrScreenSizePreset.Imax, reloadedState.xrScreenSizePreset)
     }
 }

@@ -32,12 +32,8 @@ import com.nuvio.app.core.ui.NuvioTheme
 import com.nuvio.app.core.xr.XrCinemaSizing
 import com.nuvio.app.core.xr.XrScaled
 import com.nuvio.app.core.xr.XrScreenSizePreset
-import com.nuvio.app.core.xr.XrStereoMode
-import com.nuvio.app.core.xr.XrTheaterEnvironmentMode
 import com.nuvio.app.features.player.GestureFeedbackIcon
 import com.nuvio.app.features.player.GestureFeedbackState
-import com.nuvio.app.features.player.PlayerChapter
-import com.nuvio.app.features.player.PlayerPlaybackSnapshot
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -72,7 +68,7 @@ class XrControlDeckTest {
     }
 
     private fun assertPlayCentered(series: Boolean) {
-        show { XrControlDeck(state(series = series), actions(), width = 900.dp, modifier = Modifier.testTag("deck")) }
+        show { XrControlDeck(cinemaState(series = series), cinemaActions(calls), width = 900.dp, modifier = Modifier.testTag("deck")) }
         val deck = compose.onNodeWithTag("deck").getUnclippedBoundsInRoot()
         val play = compose.onNode(hasContentDescription("Pause")).getUnclippedBoundsInRoot()
         val offset = (deck.left + deck.right) / 2 - (play.left + play.right) / 2
@@ -82,7 +78,7 @@ class XrControlDeckTest {
     @Test
     fun everyControlIsBigEnoughToHitByLookingAtIt() {
         show {
-            XrControlDeck(state(), actions(), width = 900.dp, initialTray = XrDeckTray.More, modifier = Modifier.testTag("deck"))
+            XrControlDeck(cinemaState(), cinemaActions(calls), width = 900.dp, initialTray = XrDeckTray.More, modifier = Modifier.testTag("deck"))
         }
         val controls = compose.onAllNodes(hasClickAction())
         val count = controls.fetchSemanticsNodes().size
@@ -96,7 +92,7 @@ class XrControlDeckTest {
 
     @Test
     fun speedIsPickedDirectly() {
-        show { XrControlDeck(state(), actions(), width = 900.dp, initialTray = XrDeckTray.Speed) }
+        show { XrControlDeck(cinemaState(), cinemaActions(calls), width = 900.dp, initialTray = XrDeckTray.Speed) }
         compose.onNodeWithText("Or pinch and hold the video to play at 2x").assertExists()
         save("deck-speed")
         compose.onNode(hasText("1.5x") and hasClickAction()).performClick()
@@ -105,15 +101,18 @@ class XrControlDeckTest {
 
     @Test
     fun screenTrayShowsWhatIsSelected() {
-        show { XrControlDeck(state(), actions(), width = 900.dp, initialTray = XrDeckTray.Screen) }
+        show { XrControlDeck(cinemaState(), cinemaActions(calls), width = 900.dp, initialTray = XrDeckTray.Screen) }
         save("deck-screen")
         compose.onNode(hasText("IMAX") and hasClickAction()).performClick()
         assertEquals("size Imax", calls.last())
+        compose.onNodeWithText("This video is in 3D.").assertExists()
+        compose.onNode(hasText("Side by side") and hasClickAction()).performClick()
+        assertEquals("3d SideBySide", calls.last())
     }
 
     @Test
     fun narrowVideosGetACompactDeck() {
-        show { XrControlDeck(state(), actions(), width = 420.dp, modifier = Modifier.testTag("deck")) }
+        show { XrControlDeck(cinemaState(), cinemaActions(calls), width = 420.dp, modifier = Modifier.testTag("deck")) }
         val deck = compose.onNodeWithTag("deck").getUnclippedBoundsInRoot()
         val play = compose.onNode(hasContentDescription("Pause")).getUnclippedBoundsInRoot()
         assertTrue(play.left >= deck.left && play.right <= deck.right)
@@ -129,7 +128,7 @@ class XrControlDeckTest {
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 XrScaled(scale) {
-                    XrTitleBar(state(), actions(), maxWidth = 760.dp)
+                    XrTitleBar(cinemaState(), cinemaActions(calls), maxWidth = 760.dp)
                     XrGestureHud(GestureFeedbackState(message = "2x", icon = GestureFeedbackIcon.SeekForward))
                     XrStatusPill("Connecting to peers", progress = 0.4f)
                     XrUnlockPill(onUnlock = {})
@@ -167,107 +166,5 @@ class XrControlDeckTest {
         file.parentFile.mkdirs()
         val bitmap = compose.onNodeWithTag("room").captureToImage().asAndroidBitmap()
         file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-    }
-
-    private fun state(series: Boolean = true) = XrCinemaUiState(
-        title = "The Long Way Round",
-        seasonNumber = if (series) 1 else null,
-        episodeNumber = if (series) 4 else null,
-        episodeTitle = if (series) "Low Orbit" else null,
-        playbackSnapshot = PlayerPlaybackSnapshot(
-            isLoading = false,
-            isPlaying = true,
-            durationMs = 3_010_000,
-            positionMs = 1_150_000,
-            bufferedPositionMs = 1_500_000,
-            videoWidth = 3840,
-            videoHeight = 2160,
-        ),
-        displayedPositionMs = 1_150_000,
-        showRemainingTime = true,
-        controlsVisible = true,
-        playerControlsLocked = false,
-        lockedOverlayVisible = false,
-        gestureFeedback = null,
-        holdSpeed = 2f,
-        initialLoadCompleted = true,
-        showOpeningOverlay = false,
-        openingLoadingMessage = null,
-        p2pInitialLoadingProgress = null,
-        showP2pRebufferStats = false,
-        p2pRebufferMessage = null,
-        isSeries = series,
-        chapters = listOf(PlayerChapter(0, null), PlayerChapter(700_000, null), PlayerChapter(2_100_000, null)),
-        activeSkipInterval = null,
-        skipsToPostCredits = false,
-        skipIntervalDismissed = false,
-        nextEpisodeInfo = null,
-        showNextEpisodeCard = false,
-        nextEpisodeAutoPlaySearching = false,
-        nextEpisodeAutoPlaySourceName = null,
-        nextEpisodeAutoPlayCountdown = null,
-        stillWatchingCountdown = null,
-        blurUnwatchedEpisodes = false,
-        errorMessage = null,
-        selectedStereoMode = XrStereoMode.Auto,
-        detectedStereoMode = XrStereoMode.HalfSideBySide,
-        effectiveStereoMode = XrStereoMode.HalfSideBySide,
-        theaterEnvironmentMode = XrTheaterEnvironmentMode.Dimmed,
-        passthroughDimOpacity = 0.25f,
-        screenSizePreset = XrScreenSizePreset.Cinema,
-        spatialAudioEnabled = true,
-        partyAvailable = true,
-        partyActive = false,
-        canSwitchEngine = true,
-        canSubmitIntro = true,
-        canShowSources = true,
-        canShowEpisodes = series,
-        canPlayNextEpisode = series,
-        isProtectedDrm = false,
-        isLibmpvActive = false,
-        showXrSettingsDialog = false,
-    )
-
-    private fun actions(): XrCinemaActions {
-        fun call(name: String): () -> Unit = { calls += name }
-        return XrCinemaActions(
-            onInteraction = {},
-            onBack = call("back"),
-            onTogglePlayback = call("toggle"),
-            onSeekBack = call("back 10"),
-            onSeekForward = call("forward 10"),
-            onScrubChange = {},
-            onScrubFinished = {},
-            onRuntimeClick = call("runtime"),
-            onSubtitleClick = call("subtitles"),
-            onSubtitleLongClick = {},
-            onAudioClick = call("audio"),
-            onSourcesClick = call("sources"),
-            onEpisodesClick = call("episodes"),
-            onChaptersClick = call("chapters"),
-            onSelectSpeed = { calls += "speed $it" },
-            onStreamInfoClick = call("info"),
-            onSubmitIntroClick = call("intro"),
-            onNextEpisodeClick = call("next"),
-            onSkipInterval = {},
-            onDismissSkipInterval = {},
-            onPlayNextEpisode = {},
-            onDismissNextEpisode = {},
-            onContinueStillWatching = {},
-            onExitStillWatching = {},
-            onPartyClick = call("party"),
-            onSwitchEngineClick = call("engine"),
-            onSwitchToExoPlayer = {},
-            onLockToggle = call("lock"),
-            onOpenXrSettings = call("settings"),
-            onDismissXrSettings = {},
-            onSelectStereoMode = {},
-            onSelectTheaterMode = { calls += "room $it" },
-            onPassthroughOpacityChange = {},
-            onSelectScreenSize = { calls += "size $it" },
-            onToggleSpatialAudio = call("spatial"),
-            onRequestHomeSpace = call("home"),
-            onDismissError = {},
-        )
     }
 }
