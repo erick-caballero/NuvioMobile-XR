@@ -87,6 +87,8 @@ import com.nuvio.app.core.auth.AuthRepository
 import com.nuvio.app.core.auth.DeviceLinkAuthRepository
 import com.nuvio.app.core.auth.DeviceLinkAuthState
 import com.nuvio.app.core.build.AppFeaturePolicy
+import com.nuvio.app.features.backup.NuvioBackupImporter
+import com.nuvio.app.features.backup.rememberBackupFilePicker
 import com.nuvio.app.features.settings.AppBrandWordmark
 import kotlin.math.abs
 import kotlin.math.cos
@@ -94,6 +96,7 @@ import kotlin.math.PI
 import kotlin.math.sin
 import kotlinx.coroutines.launch
 import nuvio.composeapp.generated.resources.Res
+import nuvio.composeapp.generated.resources.backup_import_entry
 import nuvio.composeapp.generated.resources.compose_auth_already_have_account
 import nuvio.composeapp.generated.resources.compose_auth_continue_without_account
 import nuvio.composeapp.generated.resources.compose_auth_create_account
@@ -582,7 +585,8 @@ private fun AuthLargeLayout(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = formHorizontalPadding),
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = formHorizontalPadding, vertical = 24.dp),
             ) {
                 AuthHeading(
                     isSignUp = isSignUp,
@@ -823,6 +827,18 @@ private fun AuthForm(
             scale = scale,
             onClick = onContinueWithoutAccount,
         )
+
+        rememberBackupFilePicker(NuvioBackupImporter::load)?.let { pickBackup ->
+            Spacer(modifier = Modifier.height(14.dp * scale))
+
+            AuthSecondaryButton(
+                text = stringResource(Res.string.backup_import_entry),
+                enabled = !isLoading,
+                height = metrics.secondaryHeight,
+                scale = scale,
+                onClick = pickBackup,
+            )
+        }
 
         Spacer(modifier = Modifier.height(14.dp))
 

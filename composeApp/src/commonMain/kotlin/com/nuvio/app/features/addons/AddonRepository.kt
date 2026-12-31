@@ -145,6 +145,14 @@ object AddonRepository {
         }
     }
 
+    /** Replaces the add-ons of the active profile with those of an exported account. */
+    internal fun importRows(rows: List<AddonRow>): Unit = synchronized(stateLock) {
+        loadLocalAddons()
+        if (isUsingPrimaryAddonsFromSecondaryProfile()) return
+        applyRows(rows)
+        persist()
+    }
+
     suspend fun awaitManifestsLoaded() {
         if (_uiState.value.addons.isEmpty()) return
         uiState.first { state ->
